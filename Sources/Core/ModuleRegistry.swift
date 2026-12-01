@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 enum ModuleRegistry {
@@ -6,4 +7,8 @@ enum ModuleRegistry {
         FinanzasModule(),
         GimnasioModule()
     ]
+
+    static var schema: Schema {
+        Schema(all.flatMap { $0.modelTypes })
+    }
 }
