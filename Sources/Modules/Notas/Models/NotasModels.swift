@@ -10,9 +10,9 @@ final class Materia {
     var pesoCorte1: Double = 30      // obsoleto: migrado a Componente
     var pesoCorte2: Double = 30      // obsoleto: migrado a Componente
     var pesoCorte3: Double = 40      // obsoleto: migrado a Componente
-    var corte1Cerrado: Bool = false  // obsoleto: migrado a Componente
-    var corte2Cerrado: Bool = false  // obsoleto: migrado a Componente
-    var corte3Cerrado: Bool = false  // obsoleto: migrado a Componente
+    var corte1Cerrado: Bool = false  // obsoleto
+    var corte2Cerrado: Bool = false  // obsoleto
+    var corte3Cerrado: Bool = false  // obsoleto
     var creadaEn: Date = Date()
 
     @Relationship(deleteRule: .cascade, inverse: \CategoriaNota.materia)
@@ -36,9 +36,9 @@ final class Componente {
     var pesoCorte2: Double = 30
     var pesoCorte3: Double = 40
     var cortesVisibles: Int = 3
-    var corte1Cerrado: Bool = false
-    var corte2Cerrado: Bool = false
-    var corte3Cerrado: Bool = false
+    var corte1Cerrado: Bool = false  // obsoleto
+    var corte2Cerrado: Bool = false  // obsoleto
+    var corte3Cerrado: Bool = false  // obsoleto
     var materia: Materia?
 
     @Relationship(deleteRule: .cascade, inverse: \CategoriaNota.componente)

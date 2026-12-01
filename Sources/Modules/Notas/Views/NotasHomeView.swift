@@ -152,14 +152,14 @@ private struct MateriaCardRow: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 2) {
-                if let actual = resumen.promedioActual {
-                    Text(NotasFormato.textoDefinitiva(actual))
+                if case .finalizada = resumen.estado {
+                    Text(NotasFormato.textoDefinitiva(resumen.acumulado))
                         .font(.title2.bold().monospacedDigit())
                         .foregroundStyle(.primary)
                 } else {
-                    Text("—")
-                        .font(.title2.bold())
-                        .foregroundStyle(.secondary)
+                    Text(NotasFormato.textoNota(resumen.acumulado))
+                        .font(.title2.bold().monospacedDigit())
+                        .foregroundStyle(.primary)
                 }
 
                 Text("Meta \(NotasFormato.textoDefinitiva(materia.meta))")
@@ -176,14 +176,14 @@ private struct MateriaCardRow: View {
         switch estado {
         case .sinNotas:
             return "Sin notas"
-        case .enCurso(let necesaria):
-            return "Necesitas \(NotasFormato.textoNecesaria(necesaria))"
+        case .enCurso:
+            return "En curso"
         case .asegurada:
-            return "Aprobación asegurada"
+            return "Materia asegurada"
         case .imposible:
             return "Meta imposible"
         case .finalizada(let aprobada):
-            return aprobada ? "Aprobada" : "Reprobada"
+            return aprobada ? "Materia aprobada" : "Materia reprobada"
         }
     }
 

@@ -63,8 +63,6 @@ struct MateriaDetailView: View {
                         materia: materia,
                         componente: comp,
                         corte: corte,
-                        resumenGeneral: resumenGeneral,
-                        onToggleCambio: { refrescoVersion += 1 },
                         onAgregarNota: { corteParaNuevaNota = corte },
                         onEditarNota: { notaAEditar = $0 },
                         onSolicitarEliminarNota: { notaAEliminar = $0 }
@@ -180,25 +178,19 @@ private struct ResumenGeneralCardView: View {
     let resumen: ResumenMateria
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(materia.tienePractica ? "Definitiva combinada" : "Nota actual")
+                    Text("Nota actual")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    if let actual = resumen.promedioActual {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(NotasFormato.textoDefinitiva(actual))
-                                .font(.system(size: 32, weight: .bold).monospacedDigit())
-                            Text("(\(NotasFormato.textoNota(actual)))")
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
+                    if case .finalizada = resumen.estado {
+                        Text(NotasFormato.textoDefinitiva(resumen.acumulado))
+                            .font(.system(size: 32, weight: .bold).monospacedDigit())
                     } else {
-                        Text("—")
-                            .font(.system(size: 32, weight: .bold))
-                            .foregroundStyle(.secondary)
+                        Text(NotasFormato.textoNota(resumen.acumulado))
+                            .font(.system(size: 32, weight: .bold).monospacedDigit())
                     }
                 }
 
@@ -217,12 +209,6 @@ private struct ResumenGeneralCardView: View {
             Text(textoEstadoMateria(resumen.estado))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(colorEstado(resumen.estado))
-
-            if case .enCurso(let necesaria) = resumen.estado {
-                Text("Para pasar la materia necesitas \(NotasFormato.textoNecesaria(necesaria)) de promedio en lo que falta")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
         .padding(16)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
@@ -232,13 +218,13 @@ private struct ResumenGeneralCardView: View {
     private func textoEstadoMateria(_ estado: EstadoMateria) -> String {
         switch estado {
         case .sinNotas:
-            return "Sin notas registradas"
-        case .enCurso(let necesaria):
-            return "En curso · Necesitas \(NotasFormato.textoNecesaria(necesaria)) en lo restante"
+            return "Sin notas"
+        case .enCurso:
+            return "En curso"
         case .asegurada:
-            return "Aprobación asegurada"
-        case .imposible(let necesaria):
-            return "Meta imposible (\(NotasFormato.textoNecesaria(necesaria)))"
+            return "Materia asegurada"
+        case .imposible:
+            return "Meta imposible"
         case .finalizada(let aprobada):
             return aprobada ? "Materia aprobada" : "Materia reprobada"
         }
@@ -267,15 +253,9 @@ private struct ComponenteResumenCardView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(componente.esLaboratorio ? "Resumen Laboratorio" : "Resumen Teoría")
                     .font(.subheadline.weight(.semibold))
-                if let actual = resumen.promedioActual {
-                    Text("Promedio del componente: \(NotasFormato.textoNota(actual))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Sin notas en este componente")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text("Acumulado: \(NotasFormato.textoNota(resumen.acumulado))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
 
             Spacer()
@@ -293,34 +273,12 @@ private struct ComponenteResumenCardView: View {
 
 private struct CorteSectionRows: View {
     let materia: Materia
-    @Bindable var componente: Componente
+    let componente: Componente
     let corte: Int
-    let resumenGeneral: ResumenMateria
 
-    let onToggleCambio: () -> Void
     let onAgregarNota: () -> Void
     let onEditarNota: (Nota) -> Void
     let onSolicitarEliminarNota: (Nota) -> Void
-
-    private var cerradoBinding: Binding<Bool> {
-        switch corte {
-        case 1:
-            return Binding(
-                get: { componente.corte1Cerrado },
-                set: { componente.corte1Cerrado = $0; onToggleCambio() }
-            )
-        case 2:
-            return Binding(
-                get: { componente.corte2Cerrado },
-                set: { componente.corte2Cerrado = $0; onToggleCambio() }
-            )
-        default:
-            return Binding(
-                get: { componente.corte3Cerrado },
-                set: { componente.corte3Cerrado = $0; onToggleCambio() }
-            )
-        }
-    }
 
     private var pesoCorte: Double {
         componente.pesoDelCorte(corte)
@@ -353,49 +311,43 @@ private struct CorteSectionRows: View {
 
     var body: some View {
         let prom = componente.promedioCorte(corte)
-        let estaCerrado = componente.corteCerrado(corte)
-        let necesariaCorte = materia.notaNecesariaParaCorte(corte, componente: componente)
-        let catC3 = categoriaObjetivoCorte3
-        let necesariaParcialC3 = catC3.flatMap { materia.notaNecesariaEnTipoParaMateria(corte: 3, categoria: $0) }
 
         Section {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Corte \(corte) (\(Int(pesoCorte.rounded()))%)")
-                        .font(.headline)
-                    if let prom {
-                        Text("Promedio: \(NotasFormato.textoNota(prom))")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.indigo)
-                    } else {
-                        Text("Sin notas en este corte")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Corte \(corte) (\(Int(pesoCorte.rounded()))%)")
+                    .font(.headline)
+                if let prom {
+                    Text("Promedio: \(NotasFormato.textoNota(prom))")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.indigo)
+                } else {
+                    Text("Sin notas en este corte")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-
-                Spacer()
-
-                Toggle("Corte terminado", isOn: cerradoBinding)
-                    .labelsHidden()
-                    .tint(.indigo)
             }
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
 
-            HStack {
-                Text("Corte terminado")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(estaCerrado ? "Sí" : "No")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(estaCerrado ? .indigo : .secondary)
-            }
-            .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
-
-            if !estaCerrado && !categoriasPendientes.isEmpty {
+            if !categoriasPendientes.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    if let nec = necesariaCorte {
+                    if corte == 3 {
+                        if let catC3 = categoriaObjetivoCorte3,
+                           let necC3 = materia.notaNecesariaEnTipoParaMateria(corte: 3, categoria: catC3) {
+                            if necC3 <= 0 {
+                                Text("Materia asegurada")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.green)
+                            } else if necC3 > 5.0 {
+                                Text("Imposible con este parcial")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.red)
+                            } else {
+                                Text("Necesitas \(NotasFormato.textoNecesaria(necC3)) en el parcial para pasar la materia con 3.0")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.indigo)
+                            }
+                        }
+                    } else if let nec = materia.notaNecesariaParaCorte(corte, componente: componente) {
                         if nec <= 0 {
                             Text("Corte asegurado")
                                 .font(.caption.weight(.semibold))
@@ -412,28 +364,6 @@ private struct CorteSectionRows: View {
                                     .foregroundStyle(.indigo)
                             }
                         }
-                    }
-
-                    if let necC3 = necesariaParcialC3 {
-                        if necC3 <= 0 {
-                            Text("Materia asegurada")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.green)
-                        } else if necC3 > 5.0 {
-                            Text("Imposible con este parcial")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.red)
-                        } else {
-                            Text("Necesitas \(NotasFormato.textoNecesaria(necC3)) en el parcial del corte 3 para pasar la materia")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.indigo)
-                        }
-                    }
-
-                    if case .enCurso(let necMateria) = resumenGeneral.estado {
-                        Text("Para pasar la materia necesitas \(NotasFormato.textoNecesaria(necMateria)) de promedio en lo que falta")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 2)
