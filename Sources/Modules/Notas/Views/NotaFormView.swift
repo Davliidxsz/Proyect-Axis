@@ -14,7 +14,6 @@ struct NotaFormView: View {
     @State private var categoriaSeleccionadaID: PersistentIdentifier?
     @State private var nombre: String = ""
     @State private var valorTexto: String = ""
-    @State private var confirmarEliminar: Bool = false
 
     private var categoriasDisponibles: [CategoriaNota] {
         if let comp = componente {
@@ -28,16 +27,7 @@ struct NotaFormView: View {
     }
 
     private var valorNumerico: Double? {
-        let normalizado = valorTexto
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: ",", with: ".")
-        guard !normalizado.isEmpty, let valor = Double(normalizado) else {
-            return nil
-        }
-        guard valor >= 0.0 && valor <= 5.0 else {
-            return nil
-        }
-        return valor
+        NotasFormato.interpretarNota(valorTexto)
     }
 
     private var formularioValido: Bool {
@@ -61,33 +51,22 @@ struct NotaFormView: View {
                     }
                 }
 
-                Section("Detalle") {
+                Section {
                     TextField("Nombre (opcional, ej. Quiz 1)", text: $nombre)
                         .textInputAutocapitalization(.sentences)
 
-                    TextField("Nota (0.0 a 5.0)", text: $valorTexto)
+                    TextField("Nota (ej. 4, 35, 4.00, 400)", text: $valorTexto)
                         .keyboardType(.decimalPad)
-                }
-
-                if !valorTexto.isEmpty && valorNumerico == nil {
-                    Section {
-                        Text("Ingresa un valor válido entre 0.0 y 5.0.")
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                    }
-                }
-
-                if notaExistente != nil {
-                    Section {
-                        Button(role: .destructive) {
-                            confirmarEliminar = true
-                        } label: {
-                            HStack {
-                                Spacer()
-                                Text("Eliminar nota")
-                                    .fontWeight(.semibold)
-                                Spacer()
-                            }
+                } header: {
+                    Text("Detalle")
+                } footer: {
+                    if !valorTexto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if let val = valorNumerico {
+                            Text("Se guardará como \(NotasFormato.textoNota(val))")
+                                .foregroundStyle(.indigo)
+                        } else {
+                            Text("La nota debe estar entre 0 y 5")
+                                .foregroundStyle(.red)
                         }
                     }
                 }
@@ -110,20 +89,6 @@ struct NotaFormView: View {
             }
             .onAppear {
                 cargarDatosIniciales()
-            }
-            .confirmationDialog(
-                "¿Eliminar esta nota?",
-                isPresented: $confirmarEliminar,
-                titleVisibility: .visible
-            ) {
-                Button("Eliminar nota", role: .destructive) {
-                    if let nota = notaExistente {
-                        modelContext.delete(nota)
-                        onGuardarExitoso?()
-                        dismiss()
-                    }
-                }
-                Button("Cancelar", role: .cancel) {}
             }
         }
         .presentationDetents([.medium])
@@ -156,6 +121,7 @@ struct NotaFormView: View {
             modelContext.insert(nueva)
         }
 
+        try? modelContext.save()
         onGuardarExitoso?()
         dismiss()
     }

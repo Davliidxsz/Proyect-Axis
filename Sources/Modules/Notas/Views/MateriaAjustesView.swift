@@ -57,9 +57,7 @@ struct MateriaAjustesView: View {
     ]
 
     private var metaNumero: Double? {
-        let limpio = metaTexto.replacingOccurrences(of: ",", with: ".")
-        guard let val = Double(limpio), val >= 0 && val <= 5 else { return nil }
-        return val
+        NotasFormato.interpretarNota(metaTexto)
     }
 
     private var pesoTeoriaNumero: Double {
@@ -99,7 +97,7 @@ struct MateriaAjustesView: View {
             errores.append("El nombre de la materia no puede estar vacío.")
         }
         if metaNumero == nil {
-            errores.append("La meta debe estar entre 0.0 y 5.0.")
+            errores.append("La meta debe estar entre 0 y 5.")
         }
         if materia.tienePractica {
             if abs((pesoTeoriaNumero + pesoLabNumero) - 100.0) > 0.01 || pesoTeoriaNumero <= 0 || pesoTeoriaNumero >= 100 {
@@ -142,7 +140,7 @@ struct MateriaAjustesView: View {
                     }
                 }
 
-                Section("General") {
+                Section {
                     TextField("Nombre de la materia", text: $nombre)
                     HStack {
                         Text("Meta de aprobación")
@@ -151,6 +149,16 @@ struct MateriaAjustesView: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 70)
+                    }
+                } header: {
+                    Text("General")
+                } footer: {
+                    if let metaVal = metaNumero {
+                        Text("Meta interpretada: \(NotasFormato.textoNota(metaVal))")
+                            .foregroundStyle(.indigo)
+                    } else if !metaTexto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("La nota debe estar entre 0 y 5")
+                            .foregroundStyle(.red)
                     }
                 }
 
@@ -441,6 +449,7 @@ struct MateriaAjustesView: View {
             }
         }
 
+        try? modelContext.save()
         dismiss()
     }
 

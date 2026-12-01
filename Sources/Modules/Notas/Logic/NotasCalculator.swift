@@ -1,5 +1,11 @@
 import Foundation
 
+// Verificación manual:
+// Con cortes 30/30/40, meta 3.0, Parcial 60 y Quices 40:
+// C1 parcial 4.0 y quices 3.0 (0.3 * 3.6 = 1.08), C2 parcial 2.0 y quices 3.5 (0.3 * 2.6 = 0.78) -> acumulado = 1.86.
+// C3 quices = 3.0 (0.4 * 0.4 * 3.0 = 0.48), pendiente parcial C3: s = 0.4 * 0.6 = 0.24, otros = 0, T = 1.0.
+// Nota necesaria en parcial C3 para 3.0: (3.0 * 1.0 - (1.86 + 0.48) - 0) / 0.24 = 0.66 / 0.24 = 2.75.
+
 enum EstadoMateria: Equatable {
     case sinNotas
     case enCurso(notaNecesaria: Double)
@@ -198,8 +204,28 @@ extension Materia {
         }
 
         guard pendiente > 0.000001 else { return nil }
-        let umbral = meta - 0.05
-        return (umbral - conocido) / pendiente
+        return (meta - conocido) / pendiente
+    }
+
+    func notaNecesariaEnTipoParaMateria(corte: Int, categoria: CategoriaNota) -> Double? {
+        guard let comp = categoria.componente else { return nil }
+        guard !comp.corteCerrado(corte) else { return nil }
+        guard categoria.notas.filter({ $0.corte == corte }).isEmpty else { return nil }
+
+        let s = (comp.peso / 100.0) * (comp.pesoDelCorte(corte) / 100.0) * (categoria.peso / 100.0)
+        guard s > 0.000001 else { return nil }
+
+        let bruto = calcularBrutoMateria()
+        let total = bruto.evaluado + bruto.restante
+        guard total > 0.000001 else { return nil }
+
+        if bruto.evaluado <= 0.000001 {
+            return meta
+        }
+
+        let promedioActual = bruto.acumulado / bruto.evaluado
+        let otros = max(0.0, bruto.restante - s)
+        return (meta * total - bruto.acumulado - otros * promedioActual) / s
     }
 
     func calcularResumen(componente: Componente) -> ResumenMateria {
@@ -246,17 +272,16 @@ extension Materia {
     }
 
     func calcularResumen() -> ResumenMateria {
-        let comps = componentesActivos()
-        guard !comps.isEmpty else {
-            return ResumenMateria(
-                acumulado: 0,
-                pesoEvaluado: 0,
-                pesoRestante: 0,
-                promedioActual: nil,
-                estado: .sinNotas
-            )
-        }
+        let bruto = calcularBrutoMateria()
+        return armarResumen(
+            acumuladoBruto: bruto.acumulado,
+            evaluadoBruto: bruto.evaluado,
+            restanteBruto: bruto.restante
+        )
+    }
 
+    private func calcularBrutoMateria() -> (acumulado: Double, evaluado: Double, restante: Double) {
+        let comps = componentesActivos()
         var acumuladoBruto = 0.0
         var evaluadoBruto = 0.0
         var restanteBruto = 0.0
@@ -294,11 +319,7 @@ extension Materia {
             }
         }
 
-        return armarResumen(
-            acumuladoBruto: acumuladoBruto,
-            evaluadoBruto: evaluadoBruto,
-            restanteBruto: restanteBruto
-        )
+        return (acumuladoBruto, evaluadoBruto, restanteBruto)
     }
 
     private func armarResumen(
@@ -321,13 +342,12 @@ extension Materia {
         let evaluadoNorm = evaluadoBruto / total
         let restanteNorm = restanteBruto / total
         let promedioActual = acumuladoNorm / evaluadoNorm
-        let umbral = meta - 0.05
 
         let estado: EstadoMateria
         if restanteNorm < 0.0001 {
-            estado = .finalizada(aprobada: acumuladoNorm >= umbral - 0.000001)
+            estado = .finalizada(aprobada: NotasFormato.redondearDefinitiva(acumuladoNorm) >= meta - 0.000001)
         } else {
-            let necesaria = (umbral - acumuladoNorm) / restanteNorm
+            let necesaria = (meta - acumuladoNorm) / restanteNorm
             if necesaria <= 0 {
                 estado = .asegurada
             } else if necesaria > 5.0 {
@@ -349,6 +369,32 @@ extension Materia {
 
 enum NotasFormato {
     private static let posixLocale = Locale(identifier: "en_US_POSIX")
+
+    static func interpretarNota(_ texto: String) -> Double? {
+        let limpio = texto
+            .replacingOccurrences(of: " ", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+
+        guard !limpio.isEmpty else { return nil }
+
+        let valor: Double
+        if limpio.contains(".") {
+            guard let parsed = Double(limpio) else { return nil }
+            valor = parsed
+        } else {
+            guard limpio.allSatisfy({ $0.isNumber }), let entero = Double(limpio) else {
+                return nil
+            }
+            let divisor = pow(10.0, Double(max(0, limpio.count - 1)))
+            valor = entero / divisor
+        }
+
+        guard valor.isFinite, valor >= 0.0, valor <= 5.0 else {
+            return nil
+        }
+        return valor
+    }
 
     static func redondearDefinitiva(_ x: Double) -> Double {
         ((x * 10.0) + 0.5 + 1e-9).rounded(.down) / 10.0
