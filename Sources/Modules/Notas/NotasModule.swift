@@ -13,12 +13,6 @@ struct NotasModule: AxisModule {
     }
 
     func makeRootView() -> AnyView {
-        AnyView(
-            ModulePlaceholderView(
-                title: title,
-                systemImage: systemImage,
-                accentColor: accentColor
-            )
-        )
+        AnyView(NotasHomeView())
     }
 }

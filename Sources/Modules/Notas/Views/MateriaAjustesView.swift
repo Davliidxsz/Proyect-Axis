@@ -1,0 +1,464 @@
+import SwiftData
+import SwiftUI
+
+private struct CategoriaEditable: Identifiable {
+    let id = UUID()
+    var original: CategoriaNota?
+    var nombre: String
+    var esLaboratorio: Bool
+    var pesoTexto: String
+
+    var pesoNumero: Double {
+        let limpio = pesoTexto.replacingOccurrences(of: ",", with: ".")
+        return Double(limpio) ?? 0
+    }
+
+    var cantidadNotas: Int {
+        original?.notas.count ?? 0
+    }
+}
+
+struct MateriaAjustesView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+
+    @Bindable var materia: Materia
+
+    @State private var nombre: String = ""
+    @State private var metaTexto: String = ""
+    @State private var pesoTeoriaTexto: String = ""
+    @State private var pesoC1Texto: String = ""
+    @State private var pesoC2Texto: String = ""
+    @State private var pesoC3Texto: String = ""
+
+    @State private var itemsTeoria: [CategoriaEditable] = []
+    @State private var itemsLaboratorio: [CategoriaEditable] = []
+    @State private var eliminadas: [CategoriaNota] = []
+
+    @State private var categoriaPendienteEliminar: CategoriaEditable?
+    @State private var mostrandoNuevaCategoria = false
+    @State private var nuevaCatEsLab = false
+    @State private var nuevaCatNombre = ""
+    @State private var nuevaCatPesoTexto = ""
+
+    private let sugerencias = [
+        "Parcial",
+        "Quices / Talleres",
+        "Informe",
+        "Preinforme",
+        "Quiz",
+        "Exposición",
+        "Taller"
+    ]
+
+    private var metaNumero: Double? {
+        let limpio = metaTexto.replacingOccurrences(of: ",", with: ".")
+        guard let val = Double(limpio), val >= 0 && val <= 5 else { return nil }
+        return val
+    }
+
+    private var pesoTeoriaNumero: Double {
+        let limpio = pesoTeoriaTexto.replacingOccurrences(of: ",", with: ".")
+        return Double(limpio) ?? 0
+    }
+
+    private var pesoLabNumero: Double {
+        max(0, 100.0 - pesoTeoriaNumero)
+    }
+
+    private var sumaCortes: Double {
+        let c1 = Double(pesoC1Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let c2 = Double(pesoC2Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let c3 = Double(pesoC3Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
+        return c1 + c2 + c3
+    }
+
+    private var sumaTeoria: Double {
+        itemsTeoria.reduce(0) { $0 + $1.pesoNumero }
+    }
+
+    private var sumaLaboratorio: Double {
+        itemsLaboratorio.reduce(0) { $0 + $1.pesoNumero }
+    }
+
+    private var erroresValidacion: [String] {
+        var errores: [String] = []
+        if nombre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            errores.append("El nombre de la materia no puede estar vacío.")
+        }
+        if metaNumero == nil {
+            errores.append("La meta debe estar entre 0.0 y 5.0.")
+        }
+        if materia.tienePractica && (pesoTeoriaNumero <= 0 || pesoTeoriaNumero >= 100) {
+            errores.append("El porcentaje de teoría debe estar entre 1% y 99%.")
+        }
+        if abs(sumaCortes - 100.0) > 0.01 {
+            errores.append("Los 3 cortes deben sumar 100% (actual: \(Int(sumaCortes.rounded()))%).")
+        }
+        if itemsTeoria.isEmpty || abs(sumaTeoria - 100.0) > 0.01 {
+            errores.append("Los tipos de Teoría deben sumar 100% (actual: \(Int(sumaTeoria.rounded()))%).")
+        }
+        if itemsTeoria.contains(where: { $0.nombre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            errores.append("Todos los tipos de Teoría deben tener nombre.")
+        }
+        if materia.tienePractica {
+            if itemsLaboratorio.isEmpty || abs(sumaLaboratorio - 100.0) > 0.01 {
+                errores.append("Los tipos de Laboratorio deben sumar 100% (actual: \(Int(sumaLaboratorio.rounded()))%).")
+            }
+            if itemsLaboratorio.contains(where: { $0.nombre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                errores.append("Todos los tipos de Laboratorio deben tener nombre.")
+            }
+        }
+        return errores
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if !erroresValidacion.isEmpty {
+                    Section {
+                        ForEach(erroresValidacion, id: \.self) { error in
+                            Label(error, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
+                    }
+                }
+
+                Section("General") {
+                    TextField("Nombre de la materia", text: $nombre)
+                    HStack {
+                        Text("Meta de aprobación")
+                        Spacer()
+                        TextField("3.0", text: $metaTexto)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 70)
+                    }
+                }
+
+                if materia.tienePractica {
+                    Section("Distribución Teoría / Laboratorio") {
+                        HStack {
+                            Text("Teoría (%)")
+                            Spacer()
+                            TextField("60", text: $pesoTeoriaTexto)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 70)
+                        }
+                        HStack {
+                            Text("Laboratorio (%)")
+                            Spacer()
+                            Text("\(Int(pesoLabNumero.rounded()))%")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Section("Porcentajes de los cortes") {
+                    filaPorcentaje(titulo: "Corte 1 (%)", texto: $pesoC1Texto)
+                    filaPorcentaje(titulo: "Corte 2 (%)", texto: $pesoC2Texto)
+                    filaPorcentaje(titulo: "Corte 3 (%)", texto: $pesoC3Texto)
+                }
+
+                Section {
+                    ForEach($itemsTeoria) { $item in
+                        filaCategoriaEditable(item: $item)
+                    }
+                    Button {
+                        abrirNuevaCategoria(esLaboratorio: false)
+                    } label: {
+                        Label("Agregar tipo en Teoría", systemImage: "plus.circle.fill")
+                            .foregroundStyle(.indigo)
+                    }
+                } header: {
+                    Text("Tipos en Teoría (Suma: \(Int(sumaTeoria.rounded()))%)")
+                }
+
+                if materia.tienePractica {
+                    Section {
+                        ForEach($itemsLaboratorio) { $item in
+                            filaCategoriaEditable(item: $item)
+                        }
+                        Button {
+                            abrirNuevaCategoria(esLaboratorio: true)
+                        } label: {
+                            Label("Agregar tipo en Laboratorio", systemImage: "plus.circle.fill")
+                                .foregroundStyle(.indigo)
+                        }
+                    } header: {
+                        Text("Tipos en Laboratorio (Suma: \(Int(sumaLaboratorio.rounded()))%)")
+                    }
+                }
+            }
+            .navigationTitle("Ajustes de materia")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Guardar") {
+                        guardarCambios()
+                    }
+                    .disabled(!erroresValidacion.isEmpty)
+                    .tint(.indigo)
+                }
+            }
+            .onAppear {
+                cargarEstadoInicial()
+            }
+            .confirmationDialog(
+                "¿Eliminar \(categoriaPendienteEliminar?.nombre ?? "tipo")?",
+                isPresented: Binding(
+                    get: { categoriaPendienteEliminar != nil },
+                    set: { if !$0 { categoriaPendienteEliminar = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Eliminar tipo y sus notas", role: .destructive) {
+                    if let item = categoriaPendienteEliminar {
+                        ejecutarEliminacion(item)
+                        categoriaPendienteEliminar = nil
+                    }
+                }
+                Button("Cancelar", role: .cancel) {
+                    categoriaPendienteEliminar = nil
+                }
+            } message: {
+                Text("Este tipo tiene \(categoriaPendienteEliminar?.cantidadNotas ?? 0) nota(s) registrada(s) que también se borrarán.")
+            }
+            .sheet(isPresented: $mostrandoNuevaCategoria) {
+                NuevaCategoriaSheet(
+                    esLaboratorio: nuevaCatEsLab,
+                    sugerencias: sugerencias,
+                    nombre: $nuevaCatNombre,
+                    pesoTexto: $nuevaCatPesoTexto
+                ) {
+                    agregarNuevaCategoria()
+                }
+            }
+        }
+    }
+
+    private func filaPorcentaje(titulo: String, texto: Binding<String>) -> some View {
+        HStack {
+            Text(titulo)
+            Spacer()
+            TextField("0", text: texto)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 70)
+        }
+    }
+
+    private func filaCategoriaEditable(item: Binding<CategoriaEditable>) -> some View {
+        HStack(spacing: 10) {
+            TextField("Nombre", text: item.nombre)
+
+            TextField("0", text: item.pesoTexto)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 55)
+
+            Text("%")
+                .foregroundStyle(.secondary)
+
+            Button(role: .destructive) {
+                solicitarEliminar(item.wrappedValue)
+            } label: {
+                Image(systemName: "minus.circle.fill")
+                    .foregroundStyle(.red)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func cargarEstadoInicial() {
+        nombre = materia.nombre
+        metaTexto = NotasFormato.textoDefinitiva(materia.meta)
+        pesoTeoriaTexto = "\(Int(materia.pesoTeoria.rounded()))"
+        pesoC1Texto = "\(Int(materia.pesoCorte1.rounded()))"
+        pesoC2Texto = "\(Int(materia.pesoCorte2.rounded()))"
+        pesoC3Texto = "\(Int(materia.pesoCorte3.rounded()))"
+
+        itemsTeoria = materia.categorias(esLaboratorio: false).map {
+            CategoriaEditable(
+                original: $0,
+                nombre: $0.nombre,
+                esLaboratorio: false,
+                pesoTexto: "\(Int($0.peso.rounded()))"
+            )
+        }
+
+        itemsLaboratorio = materia.categorias(esLaboratorio: true).map {
+            CategoriaEditable(
+                original: $0,
+                nombre: $0.nombre,
+                esLaboratorio: true,
+                pesoTexto: "\(Int($0.peso.rounded()))"
+            )
+        }
+    }
+
+    private func solicitarEliminar(_ item: CategoriaEditable) {
+        if item.cantidadNotas > 0 {
+            categoriaPendienteEliminar = item
+        } else {
+            ejecutarEliminacion(item)
+        }
+    }
+
+    private func ejecutarEliminacion(_ item: CategoriaEditable) {
+        if let original = item.original {
+            eliminadas.append(original)
+        }
+        if item.esLaboratorio {
+            itemsLaboratorio.removeAll { $0.id == item.id }
+        } else {
+            itemsTeoria.removeAll { $0.id == item.id }
+        }
+    }
+
+    private func abrirNuevaCategoria(esLaboratorio: Bool) {
+        nuevaCatEsLab = esLaboratorio
+        nuevaCatNombre = ""
+        nuevaCatPesoTexto = ""
+        mostrandoNuevaCategoria = true
+    }
+
+    private func agregarNuevaCategoria() {
+        let limpio = nuevaCatNombre.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpio.isEmpty else { return }
+
+        let nuevoItem = CategoriaEditable(
+            original: nil,
+            nombre: limpio,
+            esLaboratorio: nuevaCatEsLab,
+            pesoTexto: nuevaCatPesoTexto.isEmpty ? "0" : nuevaCatPesoTexto
+        )
+
+        if nuevaCatEsLab {
+            itemsLaboratorio.append(nuevoItem)
+        } else {
+            itemsTeoria.append(nuevoItem)
+        }
+        mostrandoNuevaCategoria = false
+    }
+
+    private func guardarCambios() {
+        guard erroresValidacion.isEmpty, let metaVal = metaNumero else { return }
+
+        materia.nombre = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
+        materia.meta = metaVal
+        if materia.tienePractica {
+            materia.pesoTeoria = pesoTeoriaNumero
+        }
+
+        materia.pesoCorte1 = Double(pesoC1Texto.replacingOccurrences(of: ",", with: ".")) ?? 30
+        materia.pesoCorte2 = Double(pesoC2Texto.replacingOccurrences(of: ",", with: ".")) ?? 30
+        materia.pesoCorte3 = Double(pesoC3Texto.replacingOccurrences(of: ",", with: ".")) ?? 40
+
+        for cat in eliminadas {
+            materia.categorias.removeAll { $0.persistentModelID == cat.persistentModelID }
+            modelContext.delete(cat)
+        }
+
+        var ordenActual = 0
+        for item in itemsTeoria {
+            aplicar(item: item, orden: ordenActual)
+            ordenActual += 1
+        }
+
+        if materia.tienePractica {
+            for item in itemsLaboratorio {
+                aplicar(item: item, orden: ordenActual)
+                ordenActual += 1
+            }
+        }
+
+        dismiss()
+    }
+
+    private func aplicar(item: CategoriaEditable, orden: Int) {
+        let nombreLimpio = item.nombre.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let existente = item.original {
+            existente.nombre = nombreLimpio
+            existente.peso = item.pesoNumero
+            existente.orden = orden
+        } else {
+            let nueva = CategoriaNota(
+                nombre: nombreLimpio,
+                esLaboratorio: item.esLaboratorio,
+                peso: item.pesoNumero,
+                orden: orden
+            )
+            nueva.materia = materia
+            modelContext.insert(nueva)
+            materia.categorias.append(nueva)
+        }
+    }
+}
+
+private struct NuevaCategoriaSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let esLaboratorio: Bool
+    let sugerencias: [String]
+    @Binding var nombre: String
+    @Binding var pesoTexto: String
+    let onAgregar: () -> Void
+
+    private var esValido: Bool {
+        let limpio = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
+        let peso = Double(pesoTexto.replacingOccurrences(of: ",", with: ".")) ?? -1
+        return !limpio.isEmpty && peso > 0 && peso <= 100
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Sugerencias rápidas") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(sugerencias, id: \.self) { sug in
+                                Button(sug) {
+                                    nombre = sug
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(.indigo)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                Section(esLaboratorio ? "Nuevo tipo en Laboratorio" : "Nuevo tipo en Teoría") {
+                    TextField("Nombre", text: $nombre)
+                    TextField("Porcentaje (ej. 50)", text: $pesoTexto)
+                        .keyboardType(.decimalPad)
+                }
+            }
+            .navigationTitle("Agregar tipo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Agregar") {
+                        onAgregar()
+                    }
+                    .disabled(!esValido)
+                    .tint(.indigo)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
