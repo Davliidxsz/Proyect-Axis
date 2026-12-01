@@ -6,27 +6,25 @@ struct NotaFormView: View {
     @Environment(\.modelContext) private var modelContext
 
     let materia: Materia
+    let componente: Componente?
     let corte: Int
     let notaExistente: Nota?
+    var onGuardarExitoso: (() -> Void)? = nil
 
     @State private var categoriaSeleccionadaID: PersistentIdentifier?
     @State private var nombre: String = ""
     @State private var valorTexto: String = ""
+    @State private var confirmarEliminar: Bool = false
 
-    private var categoriasTeoria: [CategoriaNota] {
-        materia.categorias(esLaboratorio: false)
-    }
-
-    private var categoriasLaboratorio: [CategoriaNota] {
-        materia.tienePractica ? materia.categorias(esLaboratorio: true) : []
-    }
-
-    private var todasLasCategorias: [CategoriaNota] {
-        categoriasTeoria + categoriasLaboratorio
+    private var categoriasDisponibles: [CategoriaNota] {
+        if let comp = componente {
+            return comp.categoriasOrdenadas()
+        }
+        return materia.categorias(esLaboratorio: false)
     }
 
     private var categoriaSeleccionada: CategoriaNota? {
-        todasLasCategorias.first { $0.persistentModelID == categoriaSeleccionadaID }
+        categoriasDisponibles.first { $0.persistentModelID == categoriaSeleccionadaID }
     }
 
     private var valorNumerico: Double? {
@@ -50,31 +48,14 @@ struct NotaFormView: View {
         NavigationStack {
             Form {
                 Section("Tipo de evaluación") {
-                    if todasLasCategorias.isEmpty {
-                        Text("No hay categorías configuradas en esta materia.")
+                    if categoriasDisponibles.isEmpty {
+                        Text("No hay categorías configuradas en este componente.")
                             .foregroundStyle(.secondary)
                     } else {
                         Picker("Tipo", selection: $categoriaSeleccionadaID) {
-                            if materia.tienePractica {
-                                Section("Teoría") {
-                                    ForEach(categoriasTeoria) { cat in
-                                        Text("\(cat.nombre) (\(Int(cat.peso.rounded()))%)")
-                                            .tag(Optional(cat.persistentModelID))
-                                    }
-                                }
-                                if !categoriasLaboratorio.isEmpty {
-                                    Section("Laboratorio") {
-                                        ForEach(categoriasLaboratorio) { cat in
-                                            Text("\(cat.nombre) (\(Int(cat.peso.rounded()))%)")
-                                                .tag(Optional(cat.persistentModelID))
-                                        }
-                                    }
-                                }
-                            } else {
-                                ForEach(categoriasTeoria) { cat in
-                                    Text("\(cat.nombre) (\(Int(cat.peso.rounded()))%)")
-                                        .tag(Optional(cat.persistentModelID))
-                                }
+                            ForEach(categoriasDisponibles) { cat in
+                                Text("\(cat.nombre) (\(Int(cat.peso.rounded()))%)")
+                                    .tag(Optional(cat.persistentModelID))
                             }
                         }
                     }
@@ -93,6 +74,21 @@ struct NotaFormView: View {
                         Text("Ingresa un valor válido entre 0.0 y 5.0.")
                             .font(.caption)
                             .foregroundStyle(.red)
+                    }
+                }
+
+                if notaExistente != nil {
+                    Section {
+                        Button(role: .destructive) {
+                            confirmarEliminar = true
+                        } label: {
+                            HStack {
+                                Spacer()
+                                Text("Eliminar nota")
+                                    .fontWeight(.semibold)
+                                Spacer()
+                            }
+                        }
                     }
                 }
             }
@@ -115,6 +111,20 @@ struct NotaFormView: View {
             .onAppear {
                 cargarDatosIniciales()
             }
+            .confirmationDialog(
+                "¿Eliminar esta nota?",
+                isPresented: $confirmarEliminar,
+                titleVisibility: .visible
+            ) {
+                Button("Eliminar nota", role: .destructive) {
+                    if let nota = notaExistente {
+                        modelContext.delete(nota)
+                        onGuardarExitoso?()
+                        dismiss()
+                    }
+                }
+                Button("Cancelar", role: .cancel) {}
+            }
         }
         .presentationDetents([.medium])
     }
@@ -123,9 +133,12 @@ struct NotaFormView: View {
         if let nota = notaExistente {
             nombre = nota.nombre
             valorTexto = NotasFormato.textoNota(nota.valor)
-            categoriaSeleccionadaID = nota.categoria?.persistentModelID ?? todasLasCategorias.first?.persistentModelID
+            categoriaSeleccionadaID = nota.categoria?.persistentModelID ?? categoriasDisponibles.first?.persistentModelID
         } else {
-            categoriaSeleccionadaID = todasLasCategorias.first?.persistentModelID
+            let quices = categoriasDisponibles.first {
+                $0.nombre.lowercased().contains("quices")
+            }
+            categoriaSeleccionadaID = quices?.persistentModelID ?? categoriasDisponibles.first?.persistentModelID
         }
     }
 
@@ -143,6 +156,7 @@ struct NotaFormView: View {
             modelContext.insert(nueva)
         }
 
+        onGuardarExitoso?()
         dismiss()
     }
 }

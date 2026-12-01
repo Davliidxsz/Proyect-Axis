@@ -9,7 +9,7 @@ struct NotasModule: AxisModule {
     let accentColor: Color = .indigo
 
     var modelTypes: [any PersistentModel.Type] {
-        [Materia.self, CategoriaNota.self, Nota.self]
+        [Materia.self, Componente.self, CategoriaNota.self, Nota.self]
     }
 
     func makeRootView() -> AnyView {

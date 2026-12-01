@@ -27,9 +27,14 @@ struct MateriaAjustesView: View {
     @State private var nombre: String = ""
     @State private var metaTexto: String = ""
     @State private var pesoTeoriaTexto: String = ""
-    @State private var pesoC1Texto: String = ""
-    @State private var pesoC2Texto: String = ""
-    @State private var pesoC3Texto: String = ""
+
+    @State private var teoriaC1Texto: String = ""
+    @State private var teoriaC2Texto: String = ""
+    @State private var teoriaC3Texto: String = ""
+
+    @State private var labC1Texto: String = ""
+    @State private var labC2Texto: String = ""
+    @State private var labC3Texto: String = ""
 
     @State private var itemsTeoria: [CategoriaEditable] = []
     @State private var itemsLaboratorio: [CategoriaEditable] = []
@@ -66,10 +71,17 @@ struct MateriaAjustesView: View {
         max(0, 100.0 - pesoTeoriaNumero)
     }
 
-    private var sumaCortes: Double {
-        let c1 = Double(pesoC1Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
-        let c2 = Double(pesoC2Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
-        let c3 = Double(pesoC3Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
+    private var sumaCortesTeoria: Double {
+        let c1 = Double(teoriaC1Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let c2 = Double(teoriaC2Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let c3 = Double(teoriaC3Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
+        return c1 + c2 + c3
+    }
+
+    private var sumaCortesLab: Double {
+        let c1 = Double(labC1Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let c2 = Double(labC2Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let c3 = Double(labC3Texto.replacingOccurrences(of: ",", with: ".")) ?? 0
         return c1 + c2 + c3
     }
 
@@ -89,11 +101,13 @@ struct MateriaAjustesView: View {
         if metaNumero == nil {
             errores.append("La meta debe estar entre 0.0 y 5.0.")
         }
-        if materia.tienePractica && (pesoTeoriaNumero <= 0 || pesoTeoriaNumero >= 100) {
-            errores.append("El porcentaje de teoría debe estar entre 1% y 99%.")
+        if materia.tienePractica {
+            if abs((pesoTeoriaNumero + pesoLabNumero) - 100.0) > 0.01 || pesoTeoriaNumero <= 0 || pesoTeoriaNumero >= 100 {
+                errores.append("Teoría y Laboratorio deben sumar 100% (actual: \(Int((pesoTeoriaNumero + pesoLabNumero).rounded()))%).")
+            }
         }
-        if abs(sumaCortes - 100.0) > 0.01 {
-            errores.append("Los 3 cortes deben sumar 100% (actual: \(Int(sumaCortes.rounded()))%).")
+        if abs(sumaCortesTeoria - 100.0) > 0.01 {
+            errores.append("Los cortes de Teoría deben sumar 100% (actual: \(Int(sumaCortesTeoria.rounded()))%).")
         }
         if itemsTeoria.isEmpty || abs(sumaTeoria - 100.0) > 0.01 {
             errores.append("Los tipos de Teoría deben sumar 100% (actual: \(Int(sumaTeoria.rounded()))%).")
@@ -102,6 +116,9 @@ struct MateriaAjustesView: View {
             errores.append("Todos los tipos de Teoría deben tener nombre.")
         }
         if materia.tienePractica {
+            if abs(sumaCortesLab - 100.0) > 0.01 {
+                errores.append("Los cortes de Laboratorio deben sumar 100% (actual: \(Int(sumaCortesLab.rounded()))%).")
+            }
             if itemsLaboratorio.isEmpty || abs(sumaLaboratorio - 100.0) > 0.01 {
                 errores.append("Los tipos de Laboratorio deben sumar 100% (actual: \(Int(sumaLaboratorio.rounded()))%).")
             }
@@ -138,7 +155,7 @@ struct MateriaAjustesView: View {
                 }
 
                 if materia.tienePractica {
-                    Section("Distribución Teoría / Laboratorio") {
+                    Section("Porcentaje de la materia") {
                         HStack {
                             Text("Teoría (%)")
                             Spacer()
@@ -156,13 +173,13 @@ struct MateriaAjustesView: View {
                     }
                 }
 
-                Section("Porcentajes de los cortes") {
-                    filaPorcentaje(titulo: "Corte 1 (%)", texto: $pesoC1Texto)
-                    filaPorcentaje(titulo: "Corte 2 (%)", texto: $pesoC2Texto)
-                    filaPorcentaje(titulo: "Corte 3 (%)", texto: $pesoC3Texto)
+                Section("Cortes · Teoría (Suma: \(Int(sumaCortesTeoria.rounded()))%)") {
+                    filaPorcentaje(titulo: "Corte 1 (%)", texto: $teoriaC1Texto)
+                    filaPorcentaje(titulo: "Corte 2 (%)", texto: $teoriaC2Texto)
+                    filaPorcentaje(titulo: "Corte 3 (%)", texto: $teoriaC3Texto)
                 }
 
-                Section {
+                Section("Tipos en Teoría (Suma: \(Int(sumaTeoria.rounded()))%)") {
                     ForEach($itemsTeoria) { $item in
                         filaCategoriaEditable(item: $item)
                     }
@@ -172,12 +189,16 @@ struct MateriaAjustesView: View {
                         Label("Agregar tipo en Teoría", systemImage: "plus.circle.fill")
                             .foregroundStyle(.indigo)
                     }
-                } header: {
-                    Text("Tipos en Teoría (Suma: \(Int(sumaTeoria.rounded()))%)")
                 }
 
                 if materia.tienePractica {
-                    Section {
+                    Section("Cortes · Laboratorio (Suma: \(Int(sumaCortesLab.rounded()))%)") {
+                        filaPorcentaje(titulo: "Corte 1 (%)", texto: $labC1Texto)
+                        filaPorcentaje(titulo: "Corte 2 (%)", texto: $labC2Texto)
+                        filaPorcentaje(titulo: "Corte 3 (%)", texto: $labC3Texto)
+                    }
+
+                    Section("Tipos en Laboratorio (Suma: \(Int(sumaLaboratorio.rounded()))%)") {
                         ForEach($itemsLaboratorio) { $item in
                             filaCategoriaEditable(item: $item)
                         }
@@ -187,8 +208,6 @@ struct MateriaAjustesView: View {
                             Label("Agregar tipo en Laboratorio", systemImage: "plus.circle.fill")
                                 .foregroundStyle(.indigo)
                         }
-                    } header: {
-                        Text("Tipos en Laboratorio (Suma: \(Int(sumaLaboratorio.rounded()))%)")
                     }
                 }
             }
@@ -280,10 +299,20 @@ struct MateriaAjustesView: View {
     private func cargarEstadoInicial() {
         nombre = materia.nombre
         metaTexto = NotasFormato.textoDefinitiva(materia.meta)
-        pesoTeoriaTexto = "\(Int(materia.pesoTeoria.rounded()))"
-        pesoC1Texto = "\(Int(materia.pesoCorte1.rounded()))"
-        pesoC2Texto = "\(Int(materia.pesoCorte2.rounded()))"
-        pesoC3Texto = "\(Int(materia.pesoCorte3.rounded()))"
+
+        let teoriaComp = materia.componenteTeoria()
+        let labComp = materia.componenteLaboratorio()
+
+        let pesoT = teoriaComp?.peso ?? (materia.tienePractica ? materia.pesoTeoria : 100)
+        pesoTeoriaTexto = "\(Int(pesoT.rounded()))"
+
+        teoriaC1Texto = "\(Int((teoriaComp?.pesoCorte1 ?? 30).rounded()))"
+        teoriaC2Texto = "\(Int((teoriaComp?.pesoCorte2 ?? 30).rounded()))"
+        teoriaC3Texto = "\(Int((teoriaComp?.pesoCorte3 ?? 40).rounded()))"
+
+        labC1Texto = "\(Int((labComp?.pesoCorte1 ?? 30).rounded()))"
+        labC2Texto = "\(Int((labComp?.pesoCorte2 ?? 30).rounded()))"
+        labC3Texto = "\(Int((labComp?.pesoCorte3 ?? 40).rounded()))"
 
         itemsTeoria = materia.categorias(esLaboratorio: false).map {
             CategoriaEditable(
@@ -354,28 +383,60 @@ struct MateriaAjustesView: View {
 
         materia.nombre = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
         materia.meta = metaVal
+
+        let teoriaComp = materia.componenteTeoria() ?? {
+            let nuevo = Componente(esLaboratorio: false, peso: materia.tienePractica ? pesoTeoriaNumero : 100, cortesVisibles: 1)
+            nuevo.materia = materia
+            modelContext.insert(nuevo)
+            materia.componentes.append(nuevo)
+            return nuevo
+        }()
+
         if materia.tienePractica {
             materia.pesoTeoria = pesoTeoriaNumero
+            teoriaComp.peso = pesoTeoriaNumero
+        } else {
+            materia.pesoTeoria = 100
+            teoriaComp.peso = 100
         }
 
-        materia.pesoCorte1 = Double(pesoC1Texto.replacingOccurrences(of: ",", with: ".")) ?? 30
-        materia.pesoCorte2 = Double(pesoC2Texto.replacingOccurrences(of: ",", with: ".")) ?? 30
-        materia.pesoCorte3 = Double(pesoC3Texto.replacingOccurrences(of: ",", with: ".")) ?? 40
+        teoriaComp.pesoCorte1 = Double(teoriaC1Texto.replacingOccurrences(of: ",", with: ".")) ?? 30
+        teoriaComp.pesoCorte2 = Double(teoriaC2Texto.replacingOccurrences(of: ",", with: ".")) ?? 30
+        teoriaComp.pesoCorte3 = Double(teoriaC3Texto.replacingOccurrences(of: ",", with: ".")) ?? 40
+
+        var labComp: Componente? = materia.componenteLaboratorio()
+        if materia.tienePractica {
+            let compLab = labComp ?? {
+                let nuevo = Componente(esLaboratorio: true, peso: pesoLabNumero, cortesVisibles: 1)
+                nuevo.materia = materia
+                modelContext.insert(nuevo)
+                materia.componentes.append(nuevo)
+                return nuevo
+            }()
+            compLab.peso = pesoLabNumero
+            compLab.pesoCorte1 = Double(labC1Texto.replacingOccurrences(of: ",", with: ".")) ?? 30
+            compLab.pesoCorte2 = Double(labC2Texto.replacingOccurrences(of: ",", with: ".")) ?? 30
+            compLab.pesoCorte3 = Double(labC3Texto.replacingOccurrences(of: ",", with: ".")) ?? 40
+            labComp = compLab
+        }
 
         for cat in eliminadas {
             materia.categorias.removeAll { $0.persistentModelID == cat.persistentModelID }
+            teoriaComp.categorias.removeAll { $0.persistentModelID == cat.persistentModelID }
+            labComp?.categorias.removeAll { $0.persistentModelID == cat.persistentModelID }
             modelContext.delete(cat)
         }
 
         var ordenActual = 0
         for item in itemsTeoria {
-            aplicar(item: item, orden: ordenActual)
+            aplicar(item: item, componente: teoriaComp, orden: ordenActual)
             ordenActual += 1
         }
 
-        if materia.tienePractica {
+        if materia.tienePractica, let compLab = labComp {
+            ordenActual = 0
             for item in itemsLaboratorio {
-                aplicar(item: item, orden: ordenActual)
+                aplicar(item: item, componente: compLab, orden: ordenActual)
                 ordenActual += 1
             }
         }
@@ -383,12 +444,13 @@ struct MateriaAjustesView: View {
         dismiss()
     }
 
-    private func aplicar(item: CategoriaEditable, orden: Int) {
+    private func aplicar(item: CategoriaEditable, componente: Componente, orden: Int) {
         let nombreLimpio = item.nombre.trimmingCharacters(in: .whitespacesAndNewlines)
         if let existente = item.original {
             existente.nombre = nombreLimpio
             existente.peso = item.pesoNumero
             existente.orden = orden
+            existente.componente = componente
         } else {
             let nueva = CategoriaNota(
                 nombre: nombreLimpio,
@@ -396,8 +458,10 @@ struct MateriaAjustesView: View {
                 peso: item.pesoNumero,
                 orden: orden
             )
+            nueva.componente = componente
             nueva.materia = materia
             modelContext.insert(nueva)
+            componente.categorias.append(nueva)
             materia.categorias.append(nueva)
         }
     }

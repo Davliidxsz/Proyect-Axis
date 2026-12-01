@@ -29,27 +29,26 @@ struct NotasHomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(uiColor: .systemGroupedBackground))
             } else {
-                List {
-                    ForEach(materias) { materia in
-                        NavigationLink {
-                            MateriaDetailView(materia: materia)
-                        } label: {
-                            MateriaCardRow(materia: materia)
-                        }
-                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                materiaAEliminar = materia
+                ScrollView {
+                    VStack(spacing: 12) {
+                        ForEach(materias) { materia in
+                            NavigationLink {
+                                MateriaDetailView(materia: materia)
                             } label: {
-                                Label("Eliminar", systemImage: "trash")
+                                MateriaCardRow(materia: materia)
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    materiaAEliminar = materia
+                                } label: {
+                                    Label("Eliminar materia", systemImage: "trash")
+                                }
                             }
                         }
                     }
+                    .padding()
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
                 .background(Color(uiColor: .systemGroupedBackground))
             }
         }
@@ -116,7 +115,7 @@ struct NotasHomeView: View {
 
         let nueva = Materia(nombre: limpio, tienePractica: nuevaTienePractica)
         modelContext.insert(nueva)
-        nueva.categorias = nueva.categoriasPorDefecto()
+        nueva.configurarComponentesIniciales(in: modelContext)
         mostrandoNuevaMateria = false
     }
 }
@@ -224,8 +223,8 @@ private struct NuevaMateriaSheet: View {
                 } footer: {
                     Text(
                         tienePractica
-                        ? "Inicia con Teoría 60% (Parcial 60%, Quices / Talleres 40%) y Laboratorio 40%."
-                        : "Inicia con Parcial 60% y Quices / Talleres 40%. Puedes editarlo después."
+                        ? "Inicia con Teoría 60% y Laboratorio 40% en pestañas independientes, con el Corte 1 listo."
+                        : "Inicia con Teoría 100% (Parcial 60%, Quices / Talleres 40%) y el Corte 1 listo."
                     )
                 }
             }

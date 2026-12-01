@@ -1,15 +1,5 @@
 import Foundation
 
-// Verificación manual (cortes 30/30/40, meta 3.0 -> umbral 2.95):
-// - A (solo teórica; Parcial 60, Quices 40; sin cortes cerrados): C1 parcial 4.0 y quices 3.0; C2 parcial 2.0 y quices 3.5
-//   -> acumulado 1.86, pesoEvaluado 0.6, promedioActual 3.10, enCurso con necesaria 2.725 ("2.73").
-// - B (igual que A): C1 igual a A; C2 solo parcial 4.5 -> acumulado 1.89, pesoEvaluado 0.48, promedioActual 3.9375, enCurso con necesaria ~2.0385 ("2.04").
-// - C (igual que A): C1 parcial 1.0 y quices 1.0; C2 parcial 0.5 y quices 0.5 -> acumulado 0.45, pesoEvaluado 0.6, imposible con necesaria 6.25.
-// - D (teórica y práctica, pesoTeoria 60; Teoría: Parcial 60 y Quices 40; Lab: Informe 50 y Quiz 50; corte 1 cerrado):
-//   C1 teoría solo parcial 4.0; C1 lab informe 3.0 y quiz 5.0 -> acumulado 1.20, pesoEvaluado 0.30, promedioActual 4.0, enCurso con necesaria 2.5.
-// - E (igual que D, corte 1 cerrado): C1 solo teoría con parcial 4.0 y quices 4.0, sin notas de lab (lab excluido en C1)
-//   -> T = 0.88, promedioActual 4.0, enCurso con necesaria 2.68.
-
 enum EstadoMateria: Equatable {
     case sinNotas
     case enCurso(notaNecesaria: Double)
@@ -26,7 +16,7 @@ struct ResumenMateria {
     var estado: EstadoMateria
 }
 
-extension Materia {
+extension Componente {
     func pesoDelCorte(_ corte: Int) -> Double {
         switch corte {
         case 1: return pesoCorte1
@@ -45,17 +35,101 @@ extension Materia {
         }
     }
 
+    func categoriasOrdenadas() -> [CategoriaNota] {
+        categorias.sorted { $0.orden < $1.orden }
+    }
+
+    func sumaPesosCategorias() -> Double {
+        categoriasOrdenadas().reduce(0.0) { $0 + $1.peso }
+    }
+
+    func sumaPesosCortes() -> Double {
+        pesoCorte1 + pesoCorte2 + pesoCorte3
+    }
+
+    func promedioCorte(_ corte: Int) -> Double? {
+        var sumaPonderada = 0.0
+        var sumaPesos = 0.0
+
+        for cat in categoriasOrdenadas() {
+            let notasCat = cat.notas.filter { $0.corte == corte }
+            if !notasCat.isEmpty {
+                let prom = notasCat.reduce(0.0) { $0 + $1.valor } / Double(notasCat.count)
+                sumaPonderada += cat.peso * prom
+                sumaPesos += cat.peso
+            }
+        }
+
+        guard sumaPesos > 0 else { return nil }
+        return sumaPonderada / sumaPesos
+    }
+
+    func tieneNotasEnCorte(_ corte: Int) -> Bool {
+        categoriasOrdenadas().contains { cat in
+            !cat.notas.filter { $0.corte == corte }.isEmpty
+        }
+    }
+}
+
+extension Materia {
+    func componenteTeoria() -> Componente? {
+        componentes.first { !$0.esLaboratorio }
+    }
+
+    func componenteLaboratorio() -> Componente? {
+        guard tienePractica else { return nil }
+        return componentes.first { $0.esLaboratorio }
+    }
+
+    func componentesActivos() -> [Componente] {
+        if tienePractica {
+            var lista: [Componente] = []
+            if let t = componenteTeoria() { lista.append(t) }
+            if let l = componenteLaboratorio() { lista.append(l) }
+            return lista
+        } else {
+            if let t = componenteTeoria() { return [t] }
+            return []
+        }
+    }
+
+    func pesoDelCorte(_ corte: Int) -> Double {
+        componenteTeoria()?.pesoDelCorte(corte) ?? {
+            switch corte {
+            case 1: return pesoCorte1
+            case 2: return pesoCorte2
+            case 3: return pesoCorte3
+            default: return 0
+            }
+        }()
+    }
+
+    func corteCerrado(_ corte: Int) -> Bool {
+        componenteTeoria()?.corteCerrado(corte) ?? {
+            switch corte {
+            case 1: return corte1Cerrado
+            case 2: return corte2Cerrado
+            case 3: return corte3Cerrado
+            default: return false
+            }
+        }()
+    }
+
     func pesoBloque(esLaboratorio: Bool) -> Double {
         if esLaboratorio {
-            return tienePractica ? (100.0 - pesoTeoria) : 0.0
+            guard tienePractica else { return 0 }
+            return componenteLaboratorio()?.peso ?? max(0, 100.0 - pesoTeoria)
         } else {
-            return tienePractica ? pesoTeoria : 100.0
+            return componenteTeoria()?.peso ?? (tienePractica ? pesoTeoria : 100.0)
         }
     }
 
     func categorias(esLaboratorio: Bool) -> [CategoriaNota] {
         if esLaboratorio && !tienePractica {
             return []
+        }
+        if let comp = esLaboratorio ? componenteLaboratorio() : componenteTeoria() {
+            return comp.categoriasOrdenadas()
         }
         return categorias
             .filter { $0.esLaboratorio == esLaboratorio }
@@ -67,26 +141,27 @@ extension Materia {
     }
 
     func sumaPesosCortes() -> Double {
-        pesoCorte1 + pesoCorte2 + pesoCorte3
+        componenteTeoria()?.sumaPesosCortes() ?? (pesoCorte1 + pesoCorte2 + pesoCorte3)
     }
 
     func promedioComponente(corte: Int, esLaboratorio: Bool) -> Double? {
         if esLaboratorio && !tienePractica {
             return nil
         }
+        if let comp = esLaboratorio ? componenteLaboratorio() : componenteTeoria() {
+            return comp.promedioCorte(corte)
+        }
         let cats = categorias(esLaboratorio: esLaboratorio)
         var sumaPonderada = 0.0
         var sumaPesos = 0.0
-
         for cat in cats {
             let notasCorte = cat.notas.filter { $0.corte == corte }
             if !notasCorte.isEmpty {
-                let promedioSimple = notasCorte.reduce(0.0) { $0 + $1.valor } / Double(notasCorte.count)
-                sumaPonderada += cat.peso * promedioSimple
+                let prom = notasCorte.reduce(0.0) { $0 + $1.valor } / Double(notasCorte.count)
+                sumaPonderada += cat.peso * prom
                 sumaPesos += cat.peso
             }
         }
-
         guard sumaPesos > 0 else { return nil }
         return sumaPonderada / sumaPesos
     }
@@ -95,11 +170,10 @@ extension Materia {
         var sumaPonderada = 0.0
         var sumaPesos = 0.0
 
-        for esLab in [false, true] {
-            let pesoBloque = pesoBloque(esLaboratorio: esLab)
-            if pesoBloque > 0, let promComp = promedioComponente(corte: corte, esLaboratorio: esLab) {
-                sumaPonderada += pesoBloque * promComp
-                sumaPesos += pesoBloque
+        for comp in componentesActivos() {
+            if comp.peso > 0, let prom = comp.promedioCorte(corte) {
+                sumaPonderada += comp.peso * prom
+                sumaPesos += comp.peso
             }
         }
 
@@ -107,41 +181,53 @@ extension Materia {
         return sumaPonderada / sumaPesos
     }
 
-    func calcularResumen() -> ResumenMateria {
+    func notaNecesariaParaCorte(_ corte: Int, componente: Componente) -> Double? {
+        let cats = componente.categoriasOrdenadas()
+        var conocido = 0.0
+        var pendiente = 0.0
+
+        for cat in cats {
+            let factorCat = cat.peso / 100.0
+            let notasCorte = cat.notas.filter { $0.corte == corte }
+            if !notasCorte.isEmpty {
+                let prom = notasCorte.reduce(0.0) { $0 + $1.valor } / Double(notasCorte.count)
+                conocido += factorCat * prom
+            } else {
+                pendiente += factorCat
+            }
+        }
+
+        guard pendiente > 0.000001 else { return nil }
+        let umbral = meta - 0.05
+        return (umbral - conocido) / pendiente
+    }
+
+    func calcularResumen(componente: Componente) -> ResumenMateria {
         var acumuladoBruto = 0.0
         var evaluadoBruto = 0.0
         var restanteBruto = 0.0
 
-        let cortes = [1, 2, 3]
-        let bloques: [Bool] = tienePractica ? [false, true] : [false]
+        let factorComp = componente.peso / 100.0
+        if factorComp > 0 {
+            for corte in [1, 2, 3] {
+                let factorCorte = componente.pesoDelCorte(corte) / 100.0
+                if factorCorte <= 0 { continue }
 
-        for corte in cortes {
-            let factorCorte = pesoDelCorte(corte) / 100.0
-            if factorCorte <= 0 { continue }
-
-            let cerrado = corteCerrado(corte)
-
-            for esLab in bloques {
-                let factorBloque = pesoBloque(esLaboratorio: esLab) / 100.0
-                if factorBloque <= 0 { continue }
-
-                let cats = categorias(esLaboratorio: esLab)
-
-                if cerrado {
-                    let tieneAlgunaNotaEnCorte = cats.contains { !$0.notas.filter { $0.corte == corte }.isEmpty }
-                    if tieneAlgunaNotaEnCorte, let promComp = promedioComponente(corte: corte, esLaboratorio: esLab) {
-                        let parte = factorBloque * factorCorte
+                let cats = componente.categoriasOrdenadas()
+                if componente.corteCerrado(corte) {
+                    if componente.tieneNotasEnCorte(corte), let promCorte = componente.promedioCorte(corte) {
+                        let parte = factorComp * factorCorte
                         evaluadoBruto += parte
-                        acumuladoBruto += parte * promComp
+                        acumuladoBruto += parte * promCorte
                     }
                 } else {
                     for cat in cats {
-                        let parte = factorBloque * factorCorte * (cat.peso / 100.0)
+                        let parte = factorComp * factorCorte * (cat.peso / 100.0)
                         if parte <= 0 { continue }
 
-                        let notasCatCorte = cat.notas.filter { $0.corte == corte }
-                        if !notasCatCorte.isEmpty {
-                            let promCat = notasCatCorte.reduce(0.0) { $0 + $1.valor } / Double(notasCatCorte.count)
+                        let notasCat = cat.notas.filter { $0.corte == corte }
+                        if !notasCat.isEmpty {
+                            let promCat = notasCat.reduce(0.0) { $0 + $1.valor } / Double(notasCat.count)
                             evaluadoBruto += parte
                             acumuladoBruto += parte * promCat
                         } else {
@@ -152,6 +238,74 @@ extension Materia {
             }
         }
 
+        return armarResumen(
+            acumuladoBruto: acumuladoBruto,
+            evaluadoBruto: evaluadoBruto,
+            restanteBruto: restanteBruto
+        )
+    }
+
+    func calcularResumen() -> ResumenMateria {
+        let comps = componentesActivos()
+        guard !comps.isEmpty else {
+            return ResumenMateria(
+                acumulado: 0,
+                pesoEvaluado: 0,
+                pesoRestante: 0,
+                promedioActual: nil,
+                estado: .sinNotas
+            )
+        }
+
+        var acumuladoBruto = 0.0
+        var evaluadoBruto = 0.0
+        var restanteBruto = 0.0
+
+        for comp in comps {
+            let factorComp = comp.peso / 100.0
+            if factorComp <= 0 { continue }
+
+            for corte in [1, 2, 3] {
+                let factorCorte = comp.pesoDelCorte(corte) / 100.0
+                if factorCorte <= 0 { continue }
+
+                let cats = comp.categoriasOrdenadas()
+                if comp.corteCerrado(corte) {
+                    if comp.tieneNotasEnCorte(corte), let promCorte = comp.promedioCorte(corte) {
+                        let parte = factorComp * factorCorte
+                        evaluadoBruto += parte
+                        acumuladoBruto += parte * promCorte
+                    }
+                } else {
+                    for cat in cats {
+                        let parte = factorComp * factorCorte * (cat.peso / 100.0)
+                        if parte <= 0 { continue }
+
+                        let notasCat = cat.notas.filter { $0.corte == corte }
+                        if !notasCat.isEmpty {
+                            let promCat = notasCat.reduce(0.0) { $0 + $1.valor } / Double(notasCat.count)
+                            evaluadoBruto += parte
+                            acumuladoBruto += parte * promCat
+                        } else {
+                            restanteBruto += parte
+                        }
+                    }
+                }
+            }
+        }
+
+        return armarResumen(
+            acumuladoBruto: acumuladoBruto,
+            evaluadoBruto: evaluadoBruto,
+            restanteBruto: restanteBruto
+        )
+    }
+
+    private func armarResumen(
+        acumuladoBruto: Double,
+        evaluadoBruto: Double,
+        restanteBruto: Double
+    ) -> ResumenMateria {
         let total = evaluadoBruto + restanteBruto
         if evaluadoBruto == 0 || total == 0 {
             return ResumenMateria(

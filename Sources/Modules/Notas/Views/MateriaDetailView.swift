@@ -5,46 +5,96 @@ struct MateriaDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var materia: Materia
 
+    @State private var seleccionPestana: Int = 0 // 0 = Teoría, 1 = Laboratorio
     @State private var corteParaNuevaNota: Int?
     @State private var notaAEditar: Nota?
     @State private var mostrandoAjustes = false
+    @State private var refrescoVersion: Int = 0
+
+    private var componenteActivo: Componente? {
+        if materia.tienePractica {
+            return seleccionPestana == 1 ? materia.componenteLaboratorio() : materia.componenteTeoria()
+        } else {
+            return materia.componenteTeoria()
+        }
+    }
 
     var body: some View {
-        let resumen = materia.calcularResumen()
+        let _ = refrescoVersion
+        let resumenGeneral = materia.calcularResumen()
 
         ScrollView {
             VStack(spacing: 16) {
-                ResumenCardView(materia: materia, resumen: resumen)
+                ResumenGeneralCardView(materia: materia, resumen: resumenGeneral)
 
-                CorteSectionView(
-                    materia: materia,
-                    corte: 1,
-                    pesoCorte: materia.pesoCorte1,
-                    cerrado: $materia.corte1Cerrado,
-                    onAgregarNota: { corteParaNuevaNota = 1 },
-                    onEditarNota: { notaAEditar = $0 },
-                    onEliminarNota: eliminarNota
-                )
+                if materia.tienePractica {
+                    Picker("Componente", selection: $seleccionPestana) {
+                        Text("Teoría (\(Int((materia.componenteTeoria()?.peso ?? materia.pesoTeoria).rounded()))%)")
+                            .tag(0)
+                        Text("Laboratorio (\(Int((materia.componenteLaboratorio()?.peso ?? max(0, 100 - materia.pesoTeoria)).rounded()))%)")
+                            .tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                }
 
-                CorteSectionView(
-                    materia: materia,
-                    corte: 2,
-                    pesoCorte: materia.pesoCorte2,
-                    cerrado: $materia.corte2Cerrado,
-                    onAgregarNota: { corteParaNuevaNota = 2 },
-                    onEditarNota: { notaAEditar = $0 },
-                    onEliminarNota: eliminarNota
-                )
+                if let comp = componenteActivo {
+                    let resumenComp = materia.calcularResumen(componente: comp)
+                    ComponenteResumenCardView(
+                        materia: materia,
+                        componente: comp,
+                        resumen: resumenComp
+                    )
 
-                CorteSectionView(
-                    materia: materia,
-                    corte: 3,
-                    pesoCorte: materia.pesoCorte3,
-                    cerrado: $materia.corte3Cerrado,
-                    onAgregarNota: { corteParaNuevaNota = 3 },
-                    onEditarNota: { notaAEditar = $0 },
-                    onEliminarNota: eliminarNota
-                )
+                    let visibles = max(1, min(3, comp.cortesVisibles))
+
+                    ForEach(1...visibles, id: \.self) { corte in
+                        CorteSectionView(
+                            materia: materia,
+                            componente: comp,
+                            corte: corte,
+                            resumenGeneral: resumenGeneral,
+                            onToggleCambio: { refrescoVersion += 1 },
+                            onAgregarNota: { corteParaNuevaNota = corte },
+                            onEditarNota: { notaAEditar = $0 },
+                            onEliminarNota: { eliminarNota($0) }
+                        )
+                    }
+
+                    if visibles < 3 {
+                        Button {
+                            comp.cortesVisibles = visibles + 1
+                            refrescoVersion += 1
+                        } label: {
+                            HStack {
+                                Image(systemName: "plus.square.fill")
+                                Text("Agregar Corte \(visibles + 1)")
+                                    .fontWeight(.semibold)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.indigo.opacity(0.16))
+                            .foregroundStyle(.indigo)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if visibles > 1 && !comp.tieneNotasEnCorte(visibles) {
+                        Button(role: .destructive) {
+                            comp.cortesVisibles = visibles - 1
+                            refrescoVersion += 1
+                        } label: {
+                            HStack {
+                                Image(systemName: "minus.circle")
+                                Text("Quitar Corte \(visibles)")
+                            }
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
             .padding()
         }
@@ -67,74 +117,84 @@ struct MateriaDetailView: View {
                 set: { if !$0 { corteParaNuevaNota = nil } }
             )
         ) {
-            if let corte = corteParaNuevaNota {
-                NotaFormView(materia: materia, corte: corte, notaExistente: nil)
+            if let corte = corteParaNuevaNota, let comp = componenteActivo {
+                NotaFormView(
+                    materia: materia,
+                    componente: comp,
+                    corte: corte,
+                    notaExistente: nil,
+                    onGuardarExitoso: { refrescoVersion += 1 }
+                )
             }
         }
         .sheet(item: $notaAEditar) { nota in
-            NotaFormView(materia: materia, corte: nota.corte, notaExistente: nota)
+            NotaFormView(
+                materia: materia,
+                componente: nota.categoria?.componente ?? componenteActivo,
+                corte: nota.corte,
+                notaExistente: nota,
+                onGuardarExitoso: { refrescoVersion += 1 }
+            )
         }
-        .sheet(isPresented: $mostrandoAjustes) {
+        .sheet(isPresented: $mostrandoAjustes, onDismiss: {
+            refrescoVersion += 1
+        }) {
             MateriaAjustesView(materia: materia)
         }
     }
 
     private func eliminarNota(_ nota: Nota) {
         modelContext.delete(nota)
+        refrescoVersion += 1
     }
 }
 
-private struct ResumenCardView: View {
+private struct ResumenGeneralCardView: View {
     let materia: Materia
     let resumen: ResumenMateria
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Nota actual")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(materia.tienePractica ? "Definitiva combinada" : "Nota actual")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
                     if let actual = resumen.promedioActual {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(NotasFormato.textoDefinitiva(actual))
-                                .font(.system(size: 36, weight: .bold).monospacedDigit())
+                                .font(.system(size: 32, weight: .bold).monospacedDigit())
                             Text("(\(NotasFormato.textoNota(actual)))")
                                 .font(.subheadline.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
                     } else {
                         Text("—")
-                            .font(.system(size: 36, weight: .bold))
+                            .font(.system(size: 32, weight: .bold))
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Spacer()
 
-                VStack(alignment: .trailing, spacing: 4) {
+                VStack(alignment: .trailing, spacing: 2) {
                     Text("Meta")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text(NotasFormato.textoDefinitiva(materia.meta))
-                        .font(.title3.bold().monospacedDigit())
+                        .font(.headline.monospacedDigit())
                         .foregroundStyle(.indigo)
                 }
             }
 
-            Divider()
+            Text(textoEstadoMateria(resumen.estado))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(colorEstado(resumen.estado))
 
-            HStack {
-                Text(textoEstado(resumen.estado))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(colorEstado(resumen.estado))
-
-                Spacer()
-
-                let porcentaje = Int((resumen.pesoEvaluado * 100.0).rounded())
-                Text("Evaluado: \(porcentaje)%")
-                    .font(.caption.monospacedDigit())
+            if case .enCurso(let necesaria) = resumen.estado {
+                Text("Para pasar la materia necesitas \(NotasFormato.textoNecesaria(necesaria)) de promedio en lo que falta")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -143,12 +203,12 @@ private struct ResumenCardView: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private func textoEstado(_ estado: EstadoMateria) -> String {
+    private func textoEstadoMateria(_ estado: EstadoMateria) -> String {
         switch estado {
         case .sinNotas:
             return "Sin notas registradas"
         case .enCurso(let necesaria):
-            return "Necesitas \(NotasFormato.textoNecesaria(necesaria)) en lo restante"
+            return "En curso · Necesitas \(NotasFormato.textoNecesaria(necesaria)) en lo restante"
         case .asegurada:
             return "Aprobación asegurada"
         case .imposible(let necesaria):
@@ -172,39 +232,96 @@ private struct ResumenCardView: View {
     }
 }
 
+private struct ComponenteResumenCardView: View {
+    let materia: Materia
+    let componente: Componente
+    let resumen: ResumenMateria
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(componente.esLaboratorio ? "Resumen Laboratorio" : "Resumen Teoría")
+                    .font(.subheadline.weight(.semibold))
+                if let actual = resumen.promedioActual {
+                    Text("Promedio del componente: \(NotasFormato.textoNota(actual))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Sin notas en este componente")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            let porcentaje = Int((resumen.pesoEvaluado * 100.0).rounded())
+            Text("Evaluado: \(porcentaje)%")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.indigo)
+        }
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
 private struct CorteSectionView: View {
     let materia: Materia
+    @Bindable var componente: Componente
     let corte: Int
-    let pesoCorte: Double
-    @Binding var cerrado: Bool
+    let resumenGeneral: ResumenMateria
 
+    let onToggleCambio: () -> Void
     let onAgregarNota: () -> Void
     let onEditarNota: (Nota) -> Void
     let onEliminarNota: (Nota) -> Void
 
+    private var cerradoBinding: Binding<Bool> {
+        switch corte {
+        case 1:
+            return Binding(
+                get: { componente.corte1Cerrado },
+                set: { componente.corte1Cerrado = $0; onToggleCambio() }
+            )
+        case 2:
+            return Binding(
+                get: { componente.corte2Cerrado },
+                set: { componente.corte2Cerrado = $0; onToggleCambio() }
+            )
+        default:
+            return Binding(
+                get: { componente.corte3Cerrado },
+                set: { componente.corte3Cerrado = $0; onToggleCambio() }
+            )
+        }
+    }
+
+    private var pesoCorte: Double {
+        componente.pesoDelCorte(corte)
+    }
+
     private var notasDelCorte: [Nota] {
         var resultado: [Nota] = []
-        let catsTeoria = materia.categorias(esLaboratorio: false)
-        for cat in catsTeoria {
+        for cat in componente.categoriasOrdenadas() {
             let notasCat = cat.notas
                 .filter { $0.corte == corte }
                 .sorted { $0.fecha < $1.fecha }
             resultado.append(contentsOf: notasCat)
         }
-        if materia.tienePractica {
-            let catsLab = materia.categorias(esLaboratorio: true)
-            for cat in catsLab {
-                let notasCat = cat.notas
-                    .filter { $0.corte == corte }
-                    .sorted { $0.fecha < $1.fecha }
-                resultado.append(contentsOf: notasCat)
-            }
-        }
         return resultado
     }
 
+    private var categoriasPendientes: [CategoriaNota] {
+        componente.categoriasOrdenadas().filter { cat in
+            cat.notas.filter { $0.corte == corte }.isEmpty
+        }
+    }
+
     var body: some View {
-        let prom = materia.promedioCorte(corte)
+        let prom = componente.promedioCorte(corte)
+        let estaCerrado = componente.corteCerrado(corte)
+        let necesariaCorte = materia.notaNecesariaParaCorte(corte, componente: componente)
 
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -224,7 +341,7 @@ private struct CorteSectionView: View {
 
                 Spacer()
 
-                Toggle("Corte terminado", isOn: $cerrado)
+                Toggle("Corte terminado", isOn: cerradoBinding)
                     .labelsHidden()
                     .tint(.indigo)
             }
@@ -234,9 +351,42 @@ private struct CorteSectionView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(cerrado ? "Sí" : "No")
+                Text(estaCerrado ? "Sí" : "No")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(cerrado ? .indigo : .secondary)
+                    .foregroundStyle(estaCerrado ? .indigo : .secondary)
+            }
+
+            if !estaCerrado && !categoriasPendientes.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let nec = necesariaCorte {
+                        if nec <= 0 {
+                            Text("Corte asegurado")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.green)
+                        } else if nec > 5.0 {
+                            Text("Imposible pasar el corte")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.red)
+                        } else {
+                            let textoNec = NotasFormato.textoNecesaria(nec)
+                            ForEach(categoriasPendientes) { cat in
+                                Text("Necesitas \(textoNec) en \(cat.nombre) para pasar el corte")
+                                    .font(.caption)
+                                    .foregroundStyle(.indigo)
+                            }
+                        }
+                    }
+
+                    if case .enCurso(let necMateria) = resumenGeneral.estado {
+                        Text("Para pasar la materia necesitas \(NotasFormato.textoNecesaria(necMateria)) de promedio en lo que falta")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(uiColor: .tertiarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             if !notasDelCorte.isEmpty {
@@ -246,7 +396,6 @@ private struct CorteSectionView: View {
                     ForEach(notasDelCorte) { nota in
                         NotaRowItem(
                             nota: nota,
-                            mostrarBloque: materia.tienePractica,
                             onTap: { onEditarNota(nota) },
                             onDelete: { onEliminarNota(nota) }
                         )
@@ -278,7 +427,6 @@ private struct CorteSectionView: View {
 
 private struct NotaRowItem: View {
     let nota: Nota
-    let mostrarBloque: Bool
     let onTap: () -> Void
     let onDelete: () -> Void
 
@@ -291,8 +439,7 @@ private struct NotaRowItem: View {
                         .foregroundStyle(.primary)
 
                     if let cat = nota.categoria {
-                        let prefijo = mostrarBloque ? (cat.esLaboratorio ? "Lab · " : "Teoría · ") : ""
-                        Text("\(prefijo)\(cat.nombre)")
+                        Text(cat.nombre)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -313,11 +460,6 @@ private struct NotaRowItem: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button(role: .destructive, action: onDelete) {
-                Label("Eliminar nota", systemImage: "trash")
-            }
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive, action: onDelete) {
                 Label("Eliminar", systemImage: "trash")
             }

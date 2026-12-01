@@ -7,21 +7,53 @@ final class Materia {
     var tienePractica: Bool = false
     var pesoTeoria: Double = 100     // % de la materia que vale la teoría (100 si no hay práctica)
     var meta: Double = 3.0
-    var pesoCorte1: Double = 30
-    var pesoCorte2: Double = 30
-    var pesoCorte3: Double = 40
-    var corte1Cerrado: Bool = false
-    var corte2Cerrado: Bool = false
-    var corte3Cerrado: Bool = false
+    var pesoCorte1: Double = 30      // obsoleto: migrado a Componente
+    var pesoCorte2: Double = 30      // obsoleto: migrado a Componente
+    var pesoCorte3: Double = 40      // obsoleto: migrado a Componente
+    var corte1Cerrado: Bool = false  // obsoleto: migrado a Componente
+    var corte2Cerrado: Bool = false  // obsoleto: migrado a Componente
+    var corte3Cerrado: Bool = false  // obsoleto: migrado a Componente
     var creadaEn: Date = Date()
 
     @Relationship(deleteRule: .cascade, inverse: \CategoriaNota.materia)
     var categorias: [CategoriaNota] = []
 
+    @Relationship(deleteRule: .cascade, inverse: \Componente.materia)
+    var componentes: [Componente] = []
+
     init(nombre: String, tienePractica: Bool) {
         self.nombre = nombre
         self.tienePractica = tienePractica
         self.pesoTeoria = tienePractica ? 60 : 100
+    }
+}
+
+@Model
+final class Componente {
+    var esLaboratorio: Bool = false
+    var peso: Double = 100
+    var pesoCorte1: Double = 30
+    var pesoCorte2: Double = 30
+    var pesoCorte3: Double = 40
+    var cortesVisibles: Int = 3
+    var corte1Cerrado: Bool = false
+    var corte2Cerrado: Bool = false
+    var corte3Cerrado: Bool = false
+    var materia: Materia?
+
+    @Relationship(deleteRule: .cascade, inverse: \CategoriaNota.componente)
+    var categorias: [CategoriaNota] = []
+
+    init(esLaboratorio: Bool, peso: Double, cortesVisibles: Int = 1) {
+        self.esLaboratorio = esLaboratorio
+        self.peso = peso
+        self.pesoCorte1 = 30
+        self.pesoCorte2 = 30
+        self.pesoCorte3 = 40
+        self.cortesVisibles = cortesVisibles
+        self.corte1Cerrado = false
+        self.corte2Cerrado = false
+        self.corte3Cerrado = false
     }
 }
 
@@ -32,6 +64,7 @@ final class CategoriaNota {
     var peso: Double = 0              // % dentro de su bloque (teoría o laboratorio), 0 a 100
     var orden: Int = 0
     var materia: Materia?
+    var componente: Componente?
 
     @Relationship(deleteRule: .cascade, inverse: \Nota.categoria)
     var notas: [Nota] = []
@@ -60,8 +93,7 @@ final class Nota {
 }
 
 extension Materia {
-    // Categorías iniciales (sin asociar a ninguna materia): Teoría = Parcial 60 y "Quices / Talleres" 40.
-    // Si tienePractica, agrega además "Laboratorio" 100 en el bloque de laboratorio.
+    // Categorías iniciales sin asociar a ningún modelo
     func categoriasPorDefecto() -> [CategoriaNota] {
         var lista = [
             CategoriaNota(nombre: "Parcial", esLaboratorio: false, peso: 60, orden: 0),
@@ -71,5 +103,38 @@ extension Materia {
             lista.append(CategoriaNota(nombre: "Laboratorio", esLaboratorio: true, peso: 100, orden: 2))
         }
         return lista
+    }
+
+    // Crea y asocia los componentes (1 corte visible al crear) y sus categorías por defecto
+    func configurarComponentesIniciales(in context: ModelContext) {
+        let teoria = Componente(esLaboratorio: false, peso: tienePractica ? pesoTeoria : 100, cortesVisibles: 1)
+        teoria.materia = self
+        context.insert(teoria)
+        componentes.append(teoria)
+
+        let tParcial = CategoriaNota(nombre: "Parcial", esLaboratorio: false, peso: 60, orden: 0)
+        let tQuices = CategoriaNota(nombre: "Quices / Talleres", esLaboratorio: false, peso: 40, orden: 1)
+        tParcial.componente = teoria
+        tQuices.componente = teoria
+        tParcial.materia = self
+        tQuices.materia = self
+        context.insert(tParcial)
+        context.insert(tQuices)
+        teoria.categorias.append(contentsOf: [tParcial, tQuices])
+        categorias.append(contentsOf: [tParcial, tQuices])
+
+        if tienePractica {
+            let lab = Componente(esLaboratorio: true, peso: max(0, 100.0 - pesoTeoria), cortesVisibles: 1)
+            lab.materia = self
+            context.insert(lab)
+            componentes.append(lab)
+
+            let lCat = CategoriaNota(nombre: "Laboratorio", esLaboratorio: true, peso: 100, orden: 0)
+            lCat.componente = lab
+            lCat.materia = self
+            context.insert(lCat)
+            lab.categorias.append(lCat)
+            categorias.append(lCat)
+        }
     }
 }
