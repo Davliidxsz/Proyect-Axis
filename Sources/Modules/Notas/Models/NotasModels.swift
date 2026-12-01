@@ -7,6 +7,7 @@ final class Materia {
     var tienePractica: Bool = false
     var pesoTeoria: Double = 100     // % de la materia que vale la teoría (100 si no hay práctica)
     var meta: Double = 3.0
+    var colorClave: String = "indigo"
     var pesoCorte1: Double = 30      // obsoleto: migrado a Componente
     var pesoCorte2: Double = 30      // obsoleto: migrado a Componente
     var pesoCorte3: Double = 40      // obsoleto: migrado a Componente
@@ -21,10 +22,11 @@ final class Materia {
     @Relationship(deleteRule: .cascade, inverse: \Componente.materia)
     var componentes: [Componente] = []
 
-    init(nombre: String, tienePractica: Bool) {
+    init(nombre: String, tienePractica: Bool, colorClave: String = "indigo") {
         self.nombre = nombre
         self.tienePractica = tienePractica
         self.pesoTeoria = tienePractica ? 60 : 100
+        self.colorClave = colorClave
     }
 }
 

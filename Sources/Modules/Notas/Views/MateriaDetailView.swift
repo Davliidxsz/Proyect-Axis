@@ -12,6 +12,10 @@ struct MateriaDetailView: View {
     @State private var mostrandoAjustes = false
     @State private var refrescoVersion: Int = 0
 
+    private var acento: Color {
+        ColorMateriaOption.color(from: materia.colorClave)
+    }
+
     private var componenteActivo: Componente? {
         if materia.tienePractica {
             return seleccionPestana == 1 ? materia.componenteLaboratorio() : materia.componenteTeoria()
@@ -26,7 +30,7 @@ struct MateriaDetailView: View {
 
         List {
             Section {
-                ResumenGeneralCardView(materia: materia, resumen: resumenGeneral)
+                ResumenGeneralCardView(materia: materia, resumen: resumenGeneral, acento: acento)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
@@ -52,7 +56,8 @@ struct MateriaDetailView: View {
                 Section {
                     ComponenteResumenCardView(
                         componente: comp,
-                        resumen: resumenComp
+                        resumen: resumenComp,
+                        acento: acento
                     )
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
@@ -63,6 +68,7 @@ struct MateriaDetailView: View {
                         materia: materia,
                         componente: comp,
                         corte: corte,
+                        acento: acento,
                         onAgregarNota: { corteParaNuevaNota = corte },
                         onEditarNota: { notaAEditar = $0 },
                         onSolicitarEliminarNota: { notaAEliminar = $0 }
@@ -83,7 +89,7 @@ struct MateriaDetailView: View {
                                         .fontWeight(.semibold)
                                 }
                                 .frame(maxWidth: .infinity)
-                                .foregroundStyle(.indigo)
+                                .foregroundStyle(acento)
                             }
                         }
 
@@ -116,7 +122,7 @@ struct MateriaDetailView: View {
                     mostrandoAjustes = true
                 } label: {
                     Image(systemName: "gearshape.fill")
-                        .foregroundStyle(.indigo)
+                        .foregroundStyle(acento)
                 }
             }
         }
@@ -176,6 +182,7 @@ struct MateriaDetailView: View {
 private struct ResumenGeneralCardView: View {
     let materia: Materia
     let resumen: ResumenMateria
+    let acento: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -197,7 +204,7 @@ private struct ResumenGeneralCardView: View {
                         .foregroundStyle(.secondary)
                     Text(NotasFormato.textoDefinitiva(materia.meta))
                         .font(.headline.monospacedDigit())
-                        .foregroundStyle(.indigo)
+                        .foregroundStyle(acento)
                 }
             }
 
@@ -230,7 +237,7 @@ private struct ResumenGeneralCardView: View {
         case .sinNotas:
             return .secondary
         case .enCurso:
-            return .indigo
+            return acento
         case .asegurada, .finalizada(true):
             return .green
         case .imposible, .finalizada(false):
@@ -242,6 +249,7 @@ private struct ResumenGeneralCardView: View {
 private struct ComponenteResumenCardView: View {
     let componente: Componente
     let resumen: ResumenMateria
+    let acento: Color
 
     var body: some View {
         HStack {
@@ -258,7 +266,7 @@ private struct ComponenteResumenCardView: View {
             let porcentaje = Int((resumen.pesoEvaluado * 100.0).rounded())
             Text("Evaluado: \(porcentaje)%")
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.indigo)
+                .foregroundStyle(acento)
         }
         .padding(14)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
@@ -270,6 +278,7 @@ private struct CorteSectionRows: View {
     let materia: Materia
     let componente: Componente
     let corte: Int
+    let acento: Color
 
     let onAgregarNota: () -> Void
     let onEditarNota: (Nota) -> Void
@@ -313,7 +322,7 @@ private struct CorteSectionRows: View {
                     .font(.headline)
                 Text("Nota: \(NotasFormato.textoNota(notaCorte))")
                     .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.indigo)
+                    .foregroundStyle(acento)
             }
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
 
@@ -333,7 +342,7 @@ private struct CorteSectionRows: View {
                             } else {
                                 Text("Necesitas \(NotasFormato.textoNecesaria(necC3)) en el parcial para pasar la materia con 3.0")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.indigo)
+                                    .foregroundStyle(acento)
                             }
                         }
                     } else if let nec = materia.notaNecesariaParaCorte(corte, componente: componente) {
@@ -350,7 +359,7 @@ private struct CorteSectionRows: View {
                             ForEach(categoriasPendientes) { cat in
                                 Text("Necesitas \(textoNec) en \(cat.nombre) para pasar el corte")
                                     .font(.caption)
-                                    .foregroundStyle(.indigo)
+                                    .foregroundStyle(acento)
                             }
                         }
                     }
@@ -408,7 +417,7 @@ private struct CorteSectionRows: View {
                         .fontWeight(.semibold)
                 }
                 .frame(maxWidth: .infinity)
-                .foregroundStyle(.indigo)
+                .foregroundStyle(acento)
             }
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
         }

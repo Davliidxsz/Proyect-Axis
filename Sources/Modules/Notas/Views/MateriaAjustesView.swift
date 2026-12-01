@@ -26,6 +26,7 @@ struct MateriaAjustesView: View {
 
     @State private var nombre: String = ""
     @State private var metaTexto: String = ""
+    @State private var colorSeleccionado: ColorMateriaOption = .indigo
     @State private var pesoTeoriaTexto: String = ""
 
     @State private var teoriaC1Texto: String = ""
@@ -160,6 +161,29 @@ struct MateriaAjustesView: View {
                         Text("La nota debe estar entre 0 y 5")
                             .foregroundStyle(.red)
                     }
+                }
+
+                Section("Color de énfasis") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 42))], spacing: 12) {
+                        ForEach(ColorMateriaOption.allCases) { opcion in
+                            Button {
+                                colorSeleccionado = opcion
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(opcion.color)
+                                        .frame(width: 34, height: 34)
+                                    if colorSeleccionado == opcion {
+                                        Circle()
+                                            .stroke(Color.white, lineWidth: 2.5)
+                                            .frame(width: 40, height: 40)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 6)
                 }
 
                 if materia.tienePractica {
@@ -307,6 +331,7 @@ struct MateriaAjustesView: View {
     private func cargarEstadoInicial() {
         nombre = materia.nombre
         metaTexto = NotasFormato.textoDefinitiva(materia.meta)
+        colorSeleccionado = ColorMateriaOption(rawValue: materia.colorClave) ?? .indigo
 
         let teoriaComp = materia.componenteTeoria()
         let labComp = materia.componenteLaboratorio()
@@ -391,6 +416,7 @@ struct MateriaAjustesView: View {
 
         materia.nombre = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
         materia.meta = metaVal
+        materia.colorClave = colorSeleccionado.rawValue
 
         let teoriaComp = materia.componenteTeoria() ?? {
             let nuevo = Componente(esLaboratorio: false, peso: materia.tienePractica ? pesoTeoriaNumero : 100, cortesVisibles: 1)

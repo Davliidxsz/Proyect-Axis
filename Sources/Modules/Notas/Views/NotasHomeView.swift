@@ -1,6 +1,49 @@
 import SwiftData
 import SwiftUI
 
+enum ColorMateriaOption: String, CaseIterable, Identifiable {
+    case indigo
+    case blue
+    case teal
+    case green
+    case orange
+    case red
+    case pink
+    case purple
+
+    var id: String { rawValue }
+
+    var titulo: String {
+        switch self {
+        case .indigo: return "Índigo"
+        case .blue: return "Azul"
+        case .teal: return "Turquesa"
+        case .green: return "Verde"
+        case .orange: return "Naranja"
+        case .red: return "Rojo"
+        case .pink: return "Rosa"
+        case .purple: return "Morado"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .indigo: return .indigo
+        case .blue: return .blue
+        case .teal: return .teal
+        case .green: return .green
+        case .orange: return .orange
+        case .red: return .red
+        case .pink: return .pink
+        case .purple: return .purple
+        }
+    }
+
+    static func color(from clave: String) -> Color {
+        ColorMateriaOption(rawValue: clave)?.color ?? .indigo
+    }
+}
+
 struct NotasHomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Materia.creadaEn, order: .forward) private var materias: [Materia]
@@ -8,8 +51,10 @@ struct NotasHomeView: View {
     @State private var mostrandoNuevaMateria = false
     @State private var nuevaTienePractica = false
     @State private var nombreNuevaMateria = ""
+    @State private var colorNuevaMateria: ColorMateriaOption = .indigo
 
-    @State private var materiaAEliminar: Materia?
+    @State private var materiaPrimeraConfirmacion: Materia?
+    @State private var materiaSegundaConfirmacion: Materia?
 
     var body: some View {
         Group {
@@ -29,26 +74,27 @@ struct NotasHomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(uiColor: .systemGroupedBackground))
             } else {
-                ScrollView {
-                    VStack(spacing: 12) {
-                        ForEach(materias) { materia in
-                            NavigationLink {
-                                MateriaDetailView(materia: materia)
+                List {
+                    ForEach(materias) { materia in
+                        NavigationLink {
+                            MateriaDetailView(materia: materia)
+                        } label: {
+                            MateriaCardRow(materia: materia)
+                        }
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                materiaPrimeraConfirmacion = materia
                             } label: {
-                                MateriaCardRow(materia: materia)
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button(role: .destructive) {
-                                    materiaAEliminar = materia
-                                } label: {
-                                    Label("Eliminar materia", systemImage: "trash")
-                                }
+                                Label("Eliminar", systemImage: "trash")
                             }
                         }
                     }
-                    .padding()
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
                 .background(Color(uiColor: .systemGroupedBackground))
             }
         }
@@ -60,6 +106,7 @@ struct NotasHomeView: View {
                     Button {
                         nuevaTienePractica = false
                         nombreNuevaMateria = ""
+                        colorNuevaMateria = .indigo
                         mostrandoNuevaMateria = true
                     } label: {
                         Label("Materia teórica", systemImage: "book.fill")
@@ -68,6 +115,7 @@ struct NotasHomeView: View {
                     Button {
                         nuevaTienePractica = true
                         nombreNuevaMateria = ""
+                        colorNuevaMateria = .indigo
                         mostrandoNuevaMateria = true
                     } label: {
                         Label("Materia teórica y práctica", systemImage: "flask.fill")
@@ -82,30 +130,51 @@ struct NotasHomeView: View {
         .sheet(isPresented: $mostrandoNuevaMateria) {
             NuevaMateriaSheet(
                 tienePractica: nuevaTienePractica,
-                nombre: $nombreNuevaMateria
+                nombre: $nombreNuevaMateria,
+                colorSeleccionado: $colorNuevaMateria
             ) {
                 crearMateria()
             }
         }
         .confirmationDialog(
-            "¿Eliminar \(materiaAEliminar?.nombre ?? "materia")?",
+            "¿Eliminar \(materiaPrimeraConfirmacion?.nombre ?? "materia")?",
             isPresented: Binding(
-                get: { materiaAEliminar != nil },
-                set: { if !$0 { materiaAEliminar = nil } }
+                get: { materiaPrimeraConfirmacion != nil },
+                set: { if !$0 { materiaPrimeraConfirmacion = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button("Eliminar materia y sus notas", role: .destructive) {
-                if let materia = materiaAEliminar {
-                    modelContext.delete(materia)
-                    materiaAEliminar = nil
-                }
+            Button("Continuar para eliminar", role: .destructive) {
+                let objetivo = materiaPrimeraConfirmacion
+                materiaPrimeraConfirmacion = nil
+                materiaSegundaConfirmacion = objetivo
             }
             Button("Cancelar", role: .cancel) {
-                materiaAEliminar = nil
+                materiaPrimeraConfirmacion = nil
             }
         } message: {
             Text("Se borrarán todas las categorías y notas registradas en esta materia.")
+        }
+        .confirmationDialog(
+            "Confirmación final: ¿borrar \(materiaSegundaConfirmacion?.nombre ?? "materia")?",
+            isPresented: Binding(
+                get: { materiaSegundaConfirmacion != nil },
+                set: { if !$0 { materiaSegundaConfirmacion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Sí, eliminar definitivamente", role: .destructive) {
+                if let materia = materiaSegundaConfirmacion {
+                    materiaSegundaConfirmacion = nil
+                    modelContext.delete(materia)
+                    try? modelContext.save()
+                }
+            }
+            Button("Cancelar", role: .cancel) {
+                materiaSegundaConfirmacion = nil
+            }
+        } message: {
+            Text("Esta acción no se puede deshacer.")
         }
     }
 
@@ -113,9 +182,14 @@ struct NotasHomeView: View {
         let limpio = nombreNuevaMateria.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty else { return }
 
-        let nueva = Materia(nombre: limpio, tienePractica: nuevaTienePractica)
+        let nueva = Materia(
+            nombre: limpio,
+            tienePractica: nuevaTienePractica,
+            colorClave: colorNuevaMateria.rawValue
+        )
         modelContext.insert(nueva)
         nueva.configurarComponentesIniciales(in: modelContext)
+        try? modelContext.save()
         mostrandoNuevaMateria = false
     }
 }
@@ -125,21 +199,26 @@ private struct MateriaCardRow: View {
 
     var body: some View {
         let resumen = materia.calcularResumen()
+        let acento = ColorMateriaOption.color(from: materia.colorClave)
 
         HStack(spacing: 14) {
+            Circle()
+                .fill(acento)
+                .frame(width: 12, height: 12)
+
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text(materia.nombre)
                         .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(.white)
 
                     if materia.tienePractica {
                         Text("T+P")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.indigo)
+                            .foregroundStyle(acento)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.indigo.opacity(0.16))
+                            .background(acento.opacity(0.16))
                             .clipShape(Capsule())
                     }
                 }
@@ -200,6 +279,7 @@ private struct NuevaMateriaSheet: View {
 
     let tienePractica: Bool
     @Binding var nombre: String
+    @Binding var colorSeleccionado: ColorMateriaOption
     let onGuardar: () -> Void
 
     private var esValido: Bool {
@@ -221,6 +301,29 @@ private struct NuevaMateriaSheet: View {
                         : "Inicia con Teoría 100% (Parcial 60%, Quices / Talleres 40%) y el Corte 1 listo."
                     )
                 }
+
+                Section("Color de énfasis") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 42))], spacing: 12) {
+                        ForEach(ColorMateriaOption.allCases) { opcion in
+                            Button {
+                                colorSeleccionado = opcion
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(opcion.color)
+                                        .frame(width: 34, height: 34)
+                                    if colorSeleccionado == opcion {
+                                        Circle()
+                                            .stroke(Color.white, lineWidth: 2.5)
+                                            .frame(width: 40, height: 40)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
             }
             .navigationTitle("Nueva materia")
             .navigationBarTitleDisplayMode(.inline)
@@ -235,10 +338,10 @@ private struct NuevaMateriaSheet: View {
                         onGuardar()
                     }
                     .disabled(!esValido)
-                    .tint(.indigo)
+                    .tint(colorSeleccionado.color)
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
