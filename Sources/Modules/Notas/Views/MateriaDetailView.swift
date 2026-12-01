@@ -185,13 +185,8 @@ private struct ResumenGeneralCardView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    if case .finalizada = resumen.estado {
-                        Text(NotasFormato.textoDefinitiva(resumen.acumulado))
-                            .font(.system(size: 32, weight: .bold).monospacedDigit())
-                    } else {
-                        Text(NotasFormato.textoNota(resumen.acumulado))
-                            .font(.system(size: 32, weight: .bold).monospacedDigit())
-                    }
+                    Text(NotasFormato.textoDefinitiva(resumen.acumulado))
+                        .font(.system(size: 32, weight: .bold).monospacedDigit())
                 }
 
                 Spacer()

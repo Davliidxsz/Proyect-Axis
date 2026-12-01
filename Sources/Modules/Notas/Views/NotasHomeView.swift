@@ -152,15 +152,9 @@ private struct MateriaCardRow: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 2) {
-                if case .finalizada = resumen.estado {
-                    Text(NotasFormato.textoDefinitiva(resumen.acumulado))
-                        .font(.title2.bold().monospacedDigit())
-                        .foregroundStyle(.primary)
-                } else {
-                    Text(NotasFormato.textoNota(resumen.acumulado))
-                        .font(.title2.bold().monospacedDigit())
-                        .foregroundStyle(.primary)
-                }
+                Text(NotasFormato.textoDefinitiva(resumen.acumulado))
+                    .font(.title2.bold().monospacedDigit())
+                    .foregroundStyle(.primary)
 
                 Text("Meta \(NotasFormato.textoDefinitiva(materia.meta))")
                     .font(.caption)

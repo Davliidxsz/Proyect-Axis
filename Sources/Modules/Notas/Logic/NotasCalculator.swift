@@ -7,6 +7,8 @@ import Foundation
 // - Con parcial C3 = 3.0 -> acumulado 2.912, finalizada, reprobada (se redondea a 2.9).
 // - Verificación notaDelCorte (Parcial 60 y Quices 40):
 //   quices 4.0 y 2.5 sin parcial -> nota del corte 1.30; si se agrega parcial 2.0 -> 2.50; corte sin notas -> 0.00.
+// - Verificación formato sin redondeo (2 decimales truncados):
+//   2.192 -> "2.19", 3.36666 -> "3.36", 3.25 -> "3.25", 1.3 -> "1.30", 2.3 -> "2.30", 0 -> "0.00".
 
 enum EstadoMateria: Equatable {
     case sinNotas
@@ -362,17 +364,20 @@ enum NotasFormato {
         ((x * 10.0) + 0.5 + 1e-9).rounded(.down) / 10.0
     }
 
+    private static func cortarDosDecimales(_ x: Double) -> String {
+        let cortado = floor(x * 100.0 + 1e-9) / 100.0
+        return String(format: "%.2f", locale: posixLocale, cortado)
+    }
+
     static func textoNota(_ x: Double) -> String {
-        String(format: "%.2f", locale: posixLocale, x)
+        cortarDosDecimales(x)
     }
 
     static func textoDefinitiva(_ x: Double) -> String {
-        let redondeada = redondearDefinitiva(x)
-        return String(format: "%.1f", locale: posixLocale, redondeada)
+        cortarDosDecimales(x)
     }
 
     static func textoNecesaria(_ x: Double) -> String {
-        let redondeada = ceil(x * 100.0 - 1e-9) / 100.0
-        return String(format: "%.2f", locale: posixLocale, redondeada)
+        cortarDosDecimales(x)
     }
 }
