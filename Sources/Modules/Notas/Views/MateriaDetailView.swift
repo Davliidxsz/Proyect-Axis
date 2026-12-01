@@ -310,21 +310,15 @@ private struct CorteSectionRows: View {
     }
 
     var body: some View {
-        let prom = componente.promedioCorte(corte)
+        let notaCorte = materia.notaDelCorte(corte, componente: componente)
 
         Section {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Corte \(corte) (\(Int(pesoCorte.rounded()))%)")
                     .font(.headline)
-                if let prom {
-                    Text("Promedio: \(NotasFormato.textoNota(prom))")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.indigo)
-                } else {
-                    Text("Sin notas en este corte")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                Text("Nota: \(NotasFormato.textoNota(notaCorte))")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.indigo)
             }
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
 

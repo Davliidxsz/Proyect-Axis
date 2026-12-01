@@ -5,6 +5,8 @@ import Foundation
 //   -> promedios de corte 2.02 y 3.42; acumulado 2.192; evaluado 0.76; promedioActual ≈ 2.884; enCurso con necesaria 3.3667 (parcial del C3).
 // - Con parcial C3 = 3.4 -> acumulado 3.008, finalizada, aprobada.
 // - Con parcial C3 = 3.0 -> acumulado 2.912, finalizada, reprobada (se redondea a 2.9).
+// - Verificación notaDelCorte (Parcial 60 y Quices 40):
+//   quices 4.0 y 2.5 sin parcial -> nota del corte 1.30; si se agrega parcial 2.0 -> 2.50; corte sin notas -> 0.00.
 
 enum EstadoMateria: Equatable {
     case sinNotas
@@ -175,6 +177,20 @@ extension Materia {
 
         guard sumaPesos > 0 else { return nil }
         return sumaPonderada / sumaPesos
+    }
+
+    func notaDelCorte(_ corte: Int, componente: Componente) -> Double {
+        guard componente.tieneNotasEnCorte(corte) else { return 0.0 }
+
+        var total = 0.0
+        for cat in componente.categoriasOrdenadas() {
+            let notasCat = cat.notas.filter { $0.corte == corte }
+            if !notasCat.isEmpty {
+                let prom = notasCat.reduce(0.0) { $0 + $1.valor } / Double(notasCat.count)
+                total += (cat.peso / 100.0) * prom
+            }
+        }
+        return total
     }
 
     func notaNecesariaParaCorte(_ corte: Int, componente: Componente) -> Double? {
