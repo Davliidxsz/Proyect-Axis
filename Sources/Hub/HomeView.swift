@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
-    private let modules = MiniAppItem.initialModules
+    private let modules = ModuleRegistry.all
 
     var body: some View {
         NavigationStack {
@@ -12,9 +12,9 @@ struct HomeView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 4)
 
-                    ForEach(modules) { module in
+                    ForEach(modules, id: \.id) { module in
                         NavigationLink {
-                            ModulePlaceholderView(module: module)
+                            module.makeRootView()
                         } label: {
                             HStack(spacing: 16) {
                                 Image(systemName: module.systemImage)
@@ -49,28 +49,7 @@ struct HomeView: View {
                 .padding()
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Axis")
+            .navigationTitle("Categorizador")
         }
-    }
-}
-
-struct ModulePlaceholderView: View {
-    let module: MiniAppItem
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: module.systemImage)
-                .font(.system(size: 48))
-                .foregroundStyle(module.accentColor)
-            Text("Módulo \(module.title)")
-                .font(.title2.bold())
-            Text("Esqueleto conectado correctamente.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle(module.title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
